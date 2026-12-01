@@ -1,10 +1,11 @@
+
 <?php
 date_default_timezone_set('Asia/Bangkok');
 
-$host = "localhost";
-$dbname = "internship_db";
-$username = "root";
-$password = "";
+$host = "sql111.infinityfree.com";
+$dbname = "if0_43582716_internship_db";
+$username = "if0_43582716";
+$password = "1TPmMYCkQxbM8";
 
 try {
     $pdo = new PDO(
@@ -28,12 +29,6 @@ try {
         false
     );
 
-    /*
-     * เปลี่ยนสถานะนักศึกษาที่พ้นวันสิ้นสุดการฝึกงานแล้วให้เป็น "สิ้นสุดการฝึกงาน" อัตโนมัติ
-     * - วันสุดท้ายของการฝึกงานยังนับเป็นกำลังฝึกงาน (ใช้ < ไม่ใช่ <=)
-     * - ไม่แตะสถานะ "ยกเลิก"
-     * - ถ้าอัปเดตไม่สำเร็จ ให้บันทึก log แล้วทำงานต่อ ไม่ให้ทั้งระบบล่ม
-     */
     try {
         $autoEnd = $pdo->prepare("
             UPDATE students
@@ -41,15 +36,16 @@ try {
             WHERE status = 'กำลังฝึกงาน'
               AND end_date < :today
         ");
-        $autoEnd->execute(['today' => date('Y-m-d')]);
+
+        $autoEnd->execute([
+            'today' => date('Y-m-d')
+        ]);
+
     } catch (Throwable $e) {
         error_log('Auto end internship error: ' . $e->getMessage());
     }
 
 } catch (PDOException $e) {
-
     error_log($e->getMessage());
-
     die("ไม่สามารถเชื่อมต่อฐานข้อมูลได้");
-
 }
