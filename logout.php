@@ -1,27 +1,41 @@
-
 <?php
 session_start();
 date_default_timezone_set('Asia/Bangkok');
 
-// อนุญาตให้ออกจากระบบด้วย POST เท่านั้น
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    header('Location: index.php');
-    exit;
+require_once 'db.php';
+
+// หา user_id ที่ต้องล้างโทเคน "จำการเข้าสู่ระบบ"
+$userId = (int)($_SESSION['user_id'] ?? 0);
+
+if ($userId === 0 && !empty($_COOKIE['remember_me'])) {
+    $parts = explode(':', (string)$_COOKIE['remember_me'], 2);
+    $userId = (int)($parts[0] ?? 0);
 }
 
-// ตรวจสอบ CSRF Token
-$token = $_POST['csrf_token'] ?? '';
-$sessionToken = $_SESSION['dashboard_csrf'] ?? '';
-
-if (
-    !is_string($token) ||
-    !is_string($sessionToken) ||
-    $sessionToken === '' ||
-    !hash_equals($sessionToken, $token)
-) {
-    http_response_code(403);
-    exit('คำขอไม่ถูกต้อง กรุณากลับไปลองใหม่');
+// ลบโทเคน Remember Me ในฐานข้อมูล
+if ($userId > 0) {
+    try {
+        $stmt = $pdo->prepare("
+            UPDATE users
+            SET remember_token_hash = NULL,
+                remember_token_expires_at = NULL
+            WHERE user_id = :user_id
+        ");
+        $stmt->execute(['user_id' => $userId]);
+    } catch (Throwable $e) {
+        error_log('Logout clear remember token error: ' . $e->getMessage());
+    }
 }
+
+// ลบคุกกี้ Remember Me (ต้องใช้ path / ให้ตรงกับตอนตั้งค่า)
+setcookie('remember_me', '', [
+    'expires'  => time() - 3600,
+    'path'     => '/',
+    'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+    'httponly' => true,
+    'samesite' => 'Lax',
+]);
+unset($_COOKIE['remember_me']);
 
 // ล้างข้อมูล Session
 $_SESSION = [];

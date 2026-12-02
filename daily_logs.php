@@ -4,7 +4,7 @@ declare(strict_types=1);
 /*
  * daily_logs.php — บันทึกการปฏิบัติงาน
  *  - Student : บันทึกงานรายวัน (วันละ 1 รายการ), แก้ไขได้ถ้ายัง "รอตรวจสอบ", ดูประวัติ
- *  - Admin   : ดูรายการ, กรอง, เปิดรายละเอียด, ตรวจสอบพร้อมความเห็น (log_reviews)
+ *  - Admin   : ดูรายการ, กรอง, เปิดดูรายละเอียด (อ่านอย่างเดียว)
  *
  * รูปภาพ (ไม่บังคับ): ต้องสร้างตาราง daily_log_images ก่อน (ดูไฟล์ daily_log_images.sql)
  * ถ้ายังไม่มีตาราง หน้านี้ยังใช้งานได้ตามปกติ แต่จะซ่อนส่วนแนบรูป
@@ -121,6 +121,7 @@ function wl_filters(array $src, string $role): array
         'from'  => wl_valid_date($src['from'] ?? ''),
         'to'    => wl_valid_date($src['to'] ?? ''),
         'month' => $month,
+        'department' => max(0, (int) ($src['department'] ?? 0)),
     ];
 }
 
@@ -132,6 +133,7 @@ function wl_url(array $f, array $extra = []): string
         'from'   => $f['from'],
         'to'     => $f['to'],
         'month'  => $f['month'],
+        'department' => $f['department'],
     ];
     $p = array_filter(array_merge($p, $extra), static fn($v) => $v !== '' && $v !== null);
     return 'daily_logs.php' . ($p ? '?' . http_build_query($p) : '');
@@ -286,6 +288,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($role === 'Student' && $studentId !== null && $action === 'save') {
         $postedLog = (int) ($_POST['log_id'] ?? 0);
         $old = [
+            'log_date'        => trim((string) ($_POST['log_date'] ?? '')),
             'assigned_work'   => trim((string) ($_POST['assigned_work'] ?? '')),
             'work_details'    => trim((string) ($_POST['work_details'] ?? '')),
             'work_results'    => trim((string) ($_POST['work_results'] ?? '')),
@@ -304,6 +307,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if ($old['assigned_work'] === '' || $old['work_details'] === '') {
                 throw new RuntimeException('กรุณากรอกงานที่ได้รับมอบหมายและรายละเอียดการปฏิบัติงาน');
+            }
+            $logDate = $postedLog > 0 ? '' : wl_valid_date($old['log_date']);
+            if ($postedLog === 0) {
+                if ($logDate === '') {
+                    throw new RuntimeException('กรุณาเลือกวันที่ต้องการบันทึก');
+                }
+                if ($logDate > $today) {
+                    throw new RuntimeException('ไม่สามารถบันทึกวันที่ในอนาคตได้');
+                }
             }
             if (count($uploads) > WL_MAX_IMAGES) {
                 throw new RuntimeException('แนบรูปได้สูงสุด ' . WL_MAX_IMAGES . ' รูป');
@@ -339,7 +351,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     INSERT INTO daily_logs (student_id, log_date, assigned_work, work_details, work_results, problems, lessons_learned)
                     VALUES (:sid, :dt, :a, :d, :r, :p, :l)
                 ")->execute([
-                    'sid' => $studentId, 'dt' => $today,
+                    'sid' => $studentId, 'dt' => $logDate,
                     'a' => $old['assigned_work'], 'd' => $old['work_details'],
                     'r' => wl_text($old['work_results']), 'p' => wl_text($old['problems']),
                     'l' => wl_text($old['lessons_learned']),
@@ -390,54 +402,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($e instanceof RuntimeException) {
                 $formError = $e->getMessage();
             } elseif ($e instanceof PDOException && (string) $e->getCode() === '23000') {
-                $formError = 'วันนี้คุณบันทึกงานไปแล้ว กรุณาใช้ปุ่มแก้ไขแทน';
+                $formError = 'วันที่เลือกมีบันทึกอยู่แล้ว กรุณาเลือกวันอื่น หรือใช้ปุ่มแก้ไขบันทึกเดิม';
             } else {
                 $formError = 'เกิดข้อผิดพลาดในการบันทึกข้อมูล กรุณาลองใหม่อีกครั้ง';
             }
         }
-    }
-
-    /* ----- แอดมิน: ตรวจสอบ ----- */
-    if ($role === 'Admin' && $action === 'review') {
-        $logId   = (int) ($_POST['log_id'] ?? 0);
-        $comment = wl_text($_POST['comment'] ?? '');
-        $f       = wl_filters($_POST, 'Admin');
-        try {
-            if ($comment !== null && mb_strlen($comment, 'UTF-8') > WL_MAX_TEXT) {
-                throw new RuntimeException('ความเห็นต้องไม่เกิน ' . number_format(WL_MAX_TEXT) . ' ตัวอักษร');
-            }
-            $pdo->beginTransaction();
-            $st = $pdo->prepare("SELECT status FROM daily_logs WHERE log_id = :id FOR UPDATE");
-            $st->execute(['id' => $logId]);
-            $status = $st->fetchColumn();
-            if ($status === false) {
-                throw new RuntimeException('ไม่พบบันทึกที่ต้องการตรวจสอบ');
-            }
-            if ($status !== WL_PENDING) {
-                throw new RuntimeException('บันทึกนี้ถูกตรวจสอบไปแล้ว');
-            }
-            // เจ้าหน้าที่ตรวจสอบได้เฉพาะบันทึกของนักศึกษาในแผนกตนเอง
-            if ($isStaff) {
-                $own = $pdo->prepare('SELECT COUNT(*) FROM daily_logs dl INNER JOIN students s ON s.student_id = dl.student_id WHERE dl.log_id = :id AND s.department_id = :dept');
-                $own->execute(['id' => $logId, 'dept' => $staffDeptId]);
-                if ((int) $own->fetchColumn() === 0) {
-                    throw new RuntimeException('ไม่มีสิทธิ์ตรวจสอบบันทึกนี้');
-                }
-            }
-            $pdo->prepare("UPDATE daily_logs SET status = :s WHERE log_id = :id")
-                ->execute(['s' => WL_DONE, 'id' => $logId]);
-            $pdo->prepare("INSERT INTO log_reviews (log_id, admin_id, comment) VALUES (:id, :aid, :c)")
-                ->execute(['id' => $logId, 'aid' => $userId, 'c' => $comment]);
-            $pdo->commit();
-            wl_flash('success', 'บันทึกผลการตรวจสอบเรียบร้อยแล้ว');
-        } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            wl_flash('error', $e instanceof RuntimeException ? $e->getMessage() : 'เกิดข้อผิดพลาดในการบันทึกผลการตรวจสอบ');
-        }
-        header('Location: ' . wl_url($f, ['view' => $logId]));
-        exit;
     }
 }
 
@@ -448,6 +417,16 @@ unset($_SESSION['worklog_flash']);
  *  GET: รายการ / รายละเอียด
  * ===================================================================== */
 $f       = wl_filters($_GET, $role);
+$departmentOptions = [];
+if ($role === 'Admin') {
+    if ($isStaff) {
+        $deptList = $pdo->prepare('SELECT department_id, department_name FROM departments WHERE department_id = :dept ORDER BY department_name');
+        $deptList->execute(['dept' => $staffDeptId]);
+    } else {
+        $deptList = $pdo->query('SELECT department_id, department_name FROM departments ORDER BY department_name');
+    }
+    $departmentOptions = $deptList->fetchAll(PDO::FETCH_ASSOC);
+}
 $viewId  = (int) ($_GET['view'] ?? 0);
 $editId  = (int) ($_GET['edit'] ?? 0);
 $scopeSid = $role === 'Student' ? $studentId : null;
@@ -503,6 +482,11 @@ if ($role === 'Admin') {
             $params['q1'] = wl_like($f['q']);
         }
     }
+    if ($role === 'Admin' && $f['department'] > 0) {
+        $where[] = 's.department_id = :filter_dept';
+        $params['filter_dept'] = $f['department'];
+    }
+    // เลือกกรองวันที่ได้อิสระ: ตั้งแต่วันที่อย่างเดียว หรือถึงวันที่อย่างเดียวก็ได้
     if ($role === 'Admin' && $f['from'] !== '') {
         $where[] = 'dl.log_date >= :df';
         $params['df'] = $f['from'];
@@ -533,8 +517,7 @@ if ($role === 'Admin') {
     $st = $pdo->prepare("
         SELECT dl.log_id, dl.log_date, dl.assigned_work, dl.work_details, dl.work_results, dl.status,
                s.fullname AS student_name, d.department_name,
-               $imgCount AS image_count,
-               (SELECT lr.comment FROM log_reviews lr WHERE lr.log_id = dl.log_id ORDER BY lr.review_id DESC LIMIT 1) AS review_comment
+               $imgCount AS image_count
         $from
         $whereSql
         ORDER BY dl.log_date DESC, dl.log_id DESC
@@ -574,14 +557,19 @@ if ($studentId !== null) {
     }
 }
 $formValues = $old ?: ($editLog ? [
+    'log_date'        => (string) $editLog['log_date'],
     'assigned_work'   => (string) $editLog['assigned_work'],
     'work_details'    => (string) $editLog['work_details'],
     'work_results'    => (string) ($editLog['work_results'] ?? ''),
     'problems'        => (string) ($editLog['problems'] ?? ''),
     'lessons_learned' => (string) ($editLog['lessons_learned'] ?? ''),
-] : ['assigned_work' => '', 'work_details' => '', 'work_results' => '', 'problems' => '', 'lessons_learned' => '']);
+] : [
+    'log_date' => $todayLog ? '' : $today,
+    'assigned_work' => '', 'work_details' => '', 'work_results' => '', 'problems' => '', 'lessons_learned' => ''
+]);
 
-$showForm = $studentProfile && ($editLog !== null || $todayLog === null);
+// เปิดฟอร์มให้เลือกวันที่ย้อนหลังได้ แม้จะบันทึกงานของวันนี้ไปแล้ว
+$showForm = (bool) $studentProfile;
 $pageQuery = static fn(int $p): string => wl_url($f, ['page' => $p > 1 ? $p : null]);
 
 /* ---------- ส่วนแสดงรายละเอียด (ใช้ร่วมกัน) ---------- */
@@ -637,22 +625,7 @@ function wl_render_detail(array $log, string $role, array $f, string $csrfToken)
         </div>
     <?php endif; ?>
 
-    <?php if ($role === 'Admin' && $isPending): ?>
-        <form method="post" class="wl-review-form">
-            <input type="hidden" name="csrf_token" value="<?= wl_h($csrfToken) ?>">
-            <input type="hidden" name="action" value="review">
-            <input type="hidden" name="log_id" value="<?= (int) $log['log_id'] ?>">
-            <input type="hidden" name="status" value="<?= wl_h($f['tab']) ?>">
-            <input type="hidden" name="q" value="<?= wl_h($f['q']) ?>">
-            <input type="hidden" name="from" value="<?= wl_h($f['from']) ?>">
-            <input type="hidden" name="to" value="<?= wl_h($f['to']) ?>">
-            <div class="wl-field">
-                <label for="comment">ความเห็นถึงนักศึกษา (ไม่บังคับ)</label>
-                <textarea id="comment" name="comment" rows="3" maxlength="<?= WL_MAX_TEXT ?>" placeholder="ใส่ความเห็น"></textarea>
-            </div>
-            <button class="wl-btn wl-btn-block" type="submit">ยืนยันตรวจสอบแล้ว</button>
-        </form>
-    <?php elseif ($role === 'Student' && $isPending): ?>
+    <?php if ($role === 'Student' && $isPending): ?>
         <a class="wl-btn wl-btn-o wl-btn-block" href="daily_logs.php?edit=<?= (int) $log['log_id'] ?>#form">แก้ไขบันทึกนี้</a>
     <?php endif; ?>
     <?php
@@ -667,7 +640,7 @@ function wl_render_detail(array $log, string $role, array $f, string $csrfToken)
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=25">
 <style>
 body{background:#f7f8fa}
 .worklog-page{
@@ -727,16 +700,17 @@ body{background:#f7f8fa}
 .wl-existing label img{width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block;margin-bottom:6px}
 
 /* filter */
-.wl-filter{display:grid;grid-template-columns:2fr 1fr 1fr auto auto;gap:12px;align-items:end;margin-bottom:18px}
+.wl-filter{display:grid;grid-template-columns:minmax(220px,2fr) minmax(150px,1.2fr) minmax(145px,1fr) minmax(145px,1fr) auto auto;gap:12px;align-items:end;margin-bottom:20px}
 .wl-filter.student{grid-template-columns:2fr 1fr auto auto}
+.wl-date-hint{grid-column:1/-1;margin-top:-4px;font-size:12px;color:var(--ink-3)}
 
 /* table */
 .wl-table-wrap{overflow-x:auto}
 .wl-table{width:100%;border-collapse:collapse;font-size:14px}
-.wl-table th{background:#f1f4fb;color:var(--ink);font-weight:600;text-align:left;padding:12px 16px;white-space:nowrap;border-bottom:2px solid #dbe2f3}
+.wl-table th{background:#f1f4fb;color:var(--ink);font-weight:600;text-align:center;padding:13px 16px;white-space:nowrap;border-bottom:2px solid #dbe2f3}
 .wl-table th:first-child{border-top-left-radius:10px}
 .wl-table th:last-child{border-top-right-radius:10px}
-.wl-table td{padding:14px 16px;border-bottom:1px solid var(--line-2);vertical-align:middle}
+.wl-table td{padding:16px;border-bottom:1px solid var(--line-2);vertical-align:middle}
 .wl-table tr:last-child td{border-bottom:0}
 .wl-table tr.sel td{background:var(--accent-soft)}
 .wl-link{color:var(--accent);text-decoration:none;font-size:13.5px;margin-right:14px;display:inline-block;padding:4px 0}
@@ -745,6 +719,7 @@ body{background:#f7f8fa}
 .wl-badge::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--idle);flex:0 0 7px}
 .wl-badge.ok::before{background:var(--ok)}
 .wl-badge.wa::before{background:var(--warn)}
+.wl-img-count{font-size:13px;white-space:nowrap}
 .wl-empty{text-align:center!important;color:var(--ink-3);padding:40px!important}
 
 /* pager */
@@ -780,8 +755,9 @@ body{background:#f7f8fa}
   .wl-split{grid-template-columns:1fr}
   .wl-split .wl-card+.wl-card{margin-top:20px}
   .wl-hint-card{display:none}
-  .wl-filter{grid-template-columns:1fr 1fr 1fr}
+  .wl-filter{grid-template-columns:repeat(2,minmax(0,1fr))}
   .wl-filter .wl-field.wide{grid-column:1/-1}
+  .wl-filter .wl-date-hint{grid-column:1/-1}
   .wl-filter .wl-btn{width:100%}
   .wl-field input,.wl-field select{height:46px}
   .wl-btn{height:46px}
@@ -861,7 +837,6 @@ body{background:#f7f8fa}
         <section class="wl-card" id="form">
             <div class="wl-head">
                 <h2 class="wl-title"><?= $editLog ? 'แก้ไขบันทึกการปฏิบัติงาน' : 'บันทึกงานวันนี้' ?></h2>
-                <span class="wl-note">บันทึกได้วันละ 1 รายการ</span>
             </div>
             <form method="post" enctype="multipart/form-data" id="logForm">
                 <input type="hidden" name="csrf_token" value="<?= wl_h($csrfToken) ?>">
@@ -870,8 +845,9 @@ body{background:#f7f8fa}
 
                 <div class="wl-grid-date">
                     <div class="wl-field">
-                        <label for="log_date">วันที่</label>
-                        <input id="log_date" readonly value="<?= wl_h(wl_date($editLog ? $editLog['log_date'] : $today)) ?>">
+                        <label for="log_date">วันที่ปฏิบัติงาน <em>*</em></label>
+                        <input id="log_date" name="log_date" type="date" required max="<?= wl_h($today) ?>"
+                               value="<?= wl_h($formValues['log_date'] ?? '') ?>" <?= $editLog ? 'readonly' : '' ?>>
                     </div>
                     <div class="wl-field">
                         <label for="assigned_work">งานที่ได้รับมอบหมาย <em>*</em></label>
@@ -957,10 +933,23 @@ body{background:#f7f8fa}
 <?php else: /* ===================== ADMIN ===================== */ ?>
 
     <section class="wl-card">
-        <form method="get" class="wl-filter" style="margin-bottom:0">
+        <div class="wl-head">
+            <h2 class="wl-title">รายการบันทึกงาน</h2>
+            <span class="wl-count-pill"><b><?= number_format($totalRows) ?></b> รายการ</span>
+        </div>
+        <form method="get" class="wl-filter" style="margin-bottom:20px">
             <div class="wl-field wide">
                 <label for="q">ค้นหานักศึกษา / งาน</label>
                 <input id="q" name="q" type="search" value="<?= wl_h($f['q']) ?>" placeholder="พิมพ์ชื่อหรือชื่องาน">
+            </div>
+            <div class="wl-field">
+                <label for="department">แผนก</label>
+                <select id="department" name="department">
+                    <option value="0">ทุกแผนก</option>
+                    <?php foreach ($departmentOptions as $dept): ?>
+                        <option value="<?= (int) $dept['department_id'] ?>" <?= $f['department'] === (int) $dept['department_id'] ? 'selected' : '' ?>><?= wl_h($dept['department_name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
             </div>
             <div class="wl-field">
                 <label for="from">ตั้งแต่วันที่</label>
@@ -973,32 +962,25 @@ body{background:#f7f8fa}
             <button class="filter-btn" type="submit">ค้นหา</button>
             <a class="filter-btn filter-btn-reset" href="daily_logs.php">ล้างค่า</a>
         </form>
-    </section>
-
-    <section class="wl-card">
-            <div class="wl-head">
-                <h2 class="wl-title">รายการบันทึกงาน</h2>
-                <span class="wl-count-pill"><b><?= number_format($totalRows) ?></b> รายการ</span>
-            </div>
             <div class="wl-table-wrap">
                 <table class="wl-table">
-                    <thead><tr><th>วันที่</th><th>ชื่อ-สกุล</th><th>งานที่ได้รับมอบหมาย</th><th>ผลการปฏิบัติงาน</th><th>จัดการ</th></tr></thead>
+                    <thead><tr><th>วันที่</th><th>ชื่อ-สกุล</th><th>งานที่ได้รับมอบหมาย</th><th>ผลการปฏิบัติงาน</th><th>รูปแนบ</th><th>รายละเอียด</th></tr></thead>
                     <tbody>
                     <?php if (!$rows): ?>
-                        <tr><td colspan="5" class="wl-empty">ไม่พบบันทึกการปฏิบัติงานในเงื่อนไขที่เลือก</td></tr>
-                    <?php else: foreach ($rows as $r): $pend = $r['status'] === WL_PENDING; $href = wl_url($f, ['view' => $r['log_id'], 'page' => $page > 1 ? $page : null]); ?>
+                        <tr><td colspan="6" class="wl-empty">ไม่พบบันทึกการปฏิบัติงานในเงื่อนไขที่เลือก</td></tr>
+                    <?php else: foreach ($rows as $r): $href = wl_url($f, ['view' => $r['log_id'], 'page' => $page > 1 ? $page : null]); ?>
                         <tr class="<?= $detail && (int) $detail['log_id'] === (int) $r['log_id'] ? 'sel' : '' ?>">
                             <td data-label="วันที่"><?= wl_h(wl_date($r['log_date'])) ?></td>
                             <td data-label="ชื่อ-สกุล">
                                 <div class="wl-name"><?= wl_h($r['student_name']) ?></div>
                                 <div class="wl-sub"><?= wl_h($r['department_name'] ?: 'ไม่ระบุหน่วยงาน') ?></div>
                             </td>
-                            <td data-label="งานที่ได้รับมอบหมาย">
-                                <?= wl_h(mb_strimwidth((string) $r['assigned_work'], 0, 60, '…', 'UTF-8')) ?>
-                                <?php if ((int) $r['image_count'] > 0): ?><div class="wl-sub">แนบรูป <?= (int) $r['image_count'] ?></div><?php endif; ?>
-                            </td>
+                            <td data-label="งานที่ได้รับมอบหมาย"><?= wl_h(mb_strimwidth((string) $r['assigned_work'], 0, 60, '…', 'UTF-8')) ?></td>
                             <td data-label="ผลการปฏิบัติงาน"><?= wl_h(mb_strimwidth((string) $r['work_results'], 0, 60, '…', 'UTF-8') ?: '-') ?></td>
-                            <td><a class="wl-link" href="<?= wl_h($href) ?>">ดูรายละเอียด</a></td>
+                            <td data-label="รูปแนบ">
+                                <?php if ((int) $r['image_count'] > 0): ?><span class="wl-img-count">📎 <?= (int) $r['image_count'] ?></span><?php else: ?><span class="wl-sub">-</span><?php endif; ?>
+                            </td>
+                            <td data-label="รายละเอียด"><a class="wl-link" href="<?= wl_h($href) ?>">ดูรายละเอียด</a></td>
                         </tr>
                     <?php endforeach; endif; ?>
                     </tbody>
@@ -1096,5 +1078,45 @@ body{background:#f7f8fa}
 })();
 </script>
 <?php endif; ?>
+<script>
+/* ค้นหาอัตโนมัติ: คำค้นรอ 0.5 วินาที; แผนกและวันที่ค้นหาทันที */
+(function () {
+    var form = document.querySelector('.wl-filter');
+    if (!form) return;
+
+    var q = form.querySelector('input[name="q"]');
+    var department = form.querySelector('select[name="department"]');
+    var from = form.querySelector('input[name="from"]');
+    var to = form.querySelector('input[name="to"]');
+    var timer = null;
+
+    function submitSearch() {
+        if (typeof form.requestSubmit === 'function') form.requestSubmit();
+        else form.submit();
+    }
+
+    if (q) {
+        q.addEventListener('input', function () {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(submitSearch, 500);
+        });
+    }
+
+    if (department) {
+        department.addEventListener('change', function () {
+            window.clearTimeout(timer);
+            submitSearch();
+        });
+    }
+
+    function onDateChange() {
+        window.clearTimeout(timer);
+        submitSearch();
+    }
+    if (from) from.addEventListener('change', onDateChange);
+    if (to) to.addEventListener('change', onDateChange);
+
+})();
+</script>
 </body>
 </html>

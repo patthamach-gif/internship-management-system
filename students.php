@@ -1,3 +1,4 @@
+
 <?php
 session_start();
 date_default_timezone_set('Asia/Bangkok');
@@ -16,17 +17,20 @@ if (!in_array($_SESSION['role'] ?? '', ['Admin', 'Staff'], true)) {
     exit;
 }
 
-// เจ้าหน้าที่ (Staff): ดูรายชื่อนักศึกษาเฉพาะแผนกตนเอง (อ่านอย่างเดียว เพิ่ม/แก้ไข/ลบได้เฉพาะแอดมิน)
 $isStaff = ($_SESSION['role'] === 'Staff');
 $staffDeptId = 0;
+
 if ($isStaff) {
     if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
         http_response_code(403);
         exit('เจ้าหน้าที่ไม่มีสิทธิ์แก้ไขหรือลบข้อมูลนักศึกษา');
     }
-    $deptSt = $pdo->prepare('SELECT department_id FROM users WHERE user_id = :uid LIMIT 1');
-    $deptSt->execute(['uid' => (int) $_SESSION['user_id']]);
-    $staffDeptId = (int) $deptSt->fetchColumn();
+
+    $deptSt = $pdo->prepare(
+        'SELECT department_id FROM users WHERE user_id = :uid LIMIT 1'
+    );
+    $deptSt->execute(['uid' => (int)$_SESSION['user_id']]);
+    $staffDeptId = (int)$deptSt->fetchColumn();
 }
 
 function h($value): string
@@ -130,11 +134,11 @@ try {
     exit('ไม่สามารถโหลดข้อมูลหน่วยงานได้');
 }
 
-// ชื่อแผนกของเจ้าหน้าที่ (ใช้แสดงที่หัวหน้า แทนตัวกรอง/คอลัมน์แผนก)
 $staffDeptName = '';
+
 if ($isStaff) {
     foreach ($departments as $d) {
-        if ((int) $d['department_id'] === $staffDeptId) {
+        if ((int)$d['department_id'] === $staffDeptId) {
             $staffDeptName = $d['department_name'];
             break;
         }
@@ -152,9 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $formAction = $_POST['form_action'] ?? '';
 
-    /* -------------------------------------------------
-       ลบข้อมูลนักศึกษา
-    ------------------------------------------------- */
+    /* ลบข้อมูลนักศึกษา */
     if ($formAction === 'delete') {
 
         $deleteId = filter_var(
@@ -183,52 +185,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('ไม่พบข้อมูลนักศึกษา');
             }
 
-            /*
-             * ลบรีวิวที่เกี่ยวข้องกับบันทึกงาน
-             * ก่อนลบบันทึกงาน
-             */
             $stmt = $pdo->prepare("
                 DELETE lr
                 FROM log_reviews lr
-                INNER JOIN daily_logs dl
-                    ON dl.log_id = lr.log_id
+                INNER JOIN daily_logs dl ON dl.log_id = lr.log_id
                 WHERE dl.student_id = :id
             ");
             $stmt->execute(['id' => $deleteId]);
 
-            /*
-             * ลบประวัติการลงเวลา
-             */
             $stmt = $pdo->prepare("
-                DELETE FROM attendance
-                WHERE student_id = :id
+                DELETE FROM attendance WHERE student_id = :id
             ");
             $stmt->execute(['id' => $deleteId]);
 
-            /*
-             * ลบบันทึกการปฏิบัติงาน
-             */
             $stmt = $pdo->prepare("
-                DELETE FROM daily_logs
-                WHERE student_id = :id
+                DELETE FROM daily_logs WHERE student_id = :id
             ");
             $stmt->execute(['id' => $deleteId]);
 
-            /*
-             * ลบประวัติการลา
-             */
             $stmt = $pdo->prepare("
-                DELETE FROM leave_records
-                WHERE student_id = :id
+                DELETE FROM leave_records WHERE student_id = :id
             ");
             $stmt->execute(['id' => $deleteId]);
 
-            /*
-             * ลบข้อมูลนักศึกษา
-             */
             $stmt = $pdo->prepare("
-                DELETE FROM students
-                WHERE student_id = :id
+                DELETE FROM students WHERE student_id = :id
             ");
             $stmt->execute(['id' => $deleteId]);
 
@@ -236,42 +217,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('ไม่สามารถลบข้อมูลนักศึกษาได้');
             }
 
-            /*
-             * ตรวจสอบว่าบัญชีผู้ใช้เคยเป็นผู้ตรวจบันทึกงานหรือไม่
-             * ถ้าเคยเป็นผู้ตรวจ ให้ปิดบัญชีแทนการลบ
-             */
             $stmt = $pdo->prepare("
-                SELECT COUNT(*)
-                FROM log_reviews
-                WHERE admin_id = :user_id
+                SELECT COUNT(*) FROM log_reviews WHERE admin_id = :user_id
             ");
-            $stmt->execute([
-                'user_id' => $target['user_id']
-            ]);
+            $stmt->execute(['user_id' => $target['user_id']]);
 
             $hasReviewHistory = (int)$stmt->fetchColumn() > 0;
 
             if ($hasReviewHistory) {
-
                 $stmt = $pdo->prepare("
-                    UPDATE users
-                    SET status = 0
-                    WHERE user_id = :user_id
+                    UPDATE users SET status = 0 WHERE user_id = :user_id
                 ");
-                $stmt->execute([
-                    'user_id' => $target['user_id']
-                ]);
-
             } else {
-
                 $stmt = $pdo->prepare("
-                    DELETE FROM users
-                    WHERE user_id = :user_id
+                    DELETE FROM users WHERE user_id = :user_id
                 ");
-                $stmt->execute([
-                    'user_id' => $target['user_id']
-                ]);
             }
+
+            $stmt->execute(['user_id' => $target['user_id']]);
 
             $pdo->commit();
 
@@ -295,9 +258,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    /* -------------------------------------------------
-       แก้ไขข้อมูลนักศึกษา
-    ------------------------------------------------- */
+    /* แก้ไขข้อมูลนักศึกษา */
     if ($formAction === 'edit') {
 
         $studentId = filter_var(
@@ -362,17 +323,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $errors[] = 'หน่วยงานไม่ถูกต้อง';
 
             } else {
-
                 $stmt = $pdo->prepare("
-                    SELECT COUNT(*)
-                    FROM departments
-                    WHERE department_id = :id
-                      AND status = 1
+                    SELECT COUNT(*) FROM departments
+                    WHERE department_id = :id AND status = 1
                 ");
 
-                $stmt->execute([
-                    'id' => (int)$data['department_id']
-                ]);
+                $stmt->execute(['id' => (int)$data['department_id']]);
 
                 if ((int)$stmt->fetchColumn() === 0) {
                     $errors[] = 'ไม่พบหน่วยงานที่เลือก';
@@ -390,8 +346,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->beginTransaction();
 
                 $stmt = $pdo->prepare("
-                    SELECT user_id
-                    FROM students
+                    SELECT user_id FROM students
                     WHERE student_id = :id
                     FOR UPDATE
                 ");
@@ -403,12 +358,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new RuntimeException('ไม่พบข้อมูลนักศึกษา');
                 }
 
-                /*
-                 * ปรับชื่อในบัญชีผู้ใช้ให้ตรงกับข้อมูลนักศึกษา
-                 */
                 $stmt = $pdo->prepare("
-                    UPDATE users
-                    SET fullname = :fullname
+                    UPDATE users SET fullname = :fullname
                     WHERE user_id = :user_id
                 ");
                 $stmt->execute([
@@ -416,9 +367,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'user_id' => $existing['user_id']
                 ]);
 
-                /*
-                 * ปรับข้อมูลนักศึกษา
-                 */
                 $stmt = $pdo->prepare("
                     UPDATE students SET
                         department_id = :department_id,
@@ -438,12 +386,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $stmt->execute([
                     'department_id' => $data['department_id'] !== ''
-                        ? (int)$data['department_id']
-                        : null,
+                        ? (int)$data['department_id'] : null,
                     'mentor_name' => $data['mentor_name'] !== ''
-                        ? $data['mentor_name']
-                        : null,
-
+                        ? $data['mentor_name'] : null,
                     'fullname' => $data['fullname'],
                     'major' => $data['major'] ?: null,
                     'institution' => $data['institution'] ?: null,
@@ -549,10 +494,11 @@ if ($action === 'edit') {
    ค้นหาและตัวกรอง
 ===================================================== */
 $searchKeyword = trim($_GET['keyword'] ?? '');
-// รองรับลิงก์ค้นหาแบบเดิมที่ส่ง fullname
+
 if ($searchKeyword === '') {
     $searchKeyword = trim($_GET['fullname'] ?? '');
 }
+
 $searchDepartment = $isStaff ? '' : trim($_GET['department_id'] ?? '');
 $searchStatus = trim($_GET['status'] ?? '');
 $searchStart = trim($_GET['start_date'] ?? '');
@@ -575,25 +521,6 @@ $offset = 0;
 if ($action === 'list') {
 
     try {
-        /* สรุปจำนวนทั้งหมด */
-        $stmt = $pdo->prepare("
-            SELECT
-                COUNT(*) AS total,
-                SUM(status = 'กำลังฝึกงาน') AS active,
-                SUM(status = 'สิ้นสุดการฝึกงาน') AS finished,
-                SUM(status = 'ยกเลิก') AS cancelled
-            FROM students
-            WHERE 1=1" . ($isStaff ? ' AND department_id = :staff_dept' : '') . "
-        ");
-        $stmt->execute($isStaff ? ['staff_dept' => $staffDeptId] : []);
-
-        $result = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        foreach ($stats as $key => $value) {
-            $stats[$key] = (int)($result[$key] ?? 0);
-        }
-
-        /* เงื่อนไขค้นหา */
         $conditions = [];
         $params = [];
 
@@ -603,7 +530,10 @@ if ($action === 'list') {
         }
 
         if ($searchKeyword !== '') {
-            $conditions[] = "COALESCE(NULLIF(s.fullname, ''), u.fullname) LIKE :keyword_name";
+            $conditions[] = "
+                COALESCE(NULLIF(s.fullname, ''), u.fullname)
+                LIKE :keyword_name
+            ";
             $params['keyword_name'] = '%' . $searchKeyword . '%';
         }
 
@@ -627,7 +557,7 @@ if ($action === 'list') {
 
         if ($searchStart !== '') {
             if (validDate($searchStart)) {
-                $conditions[] = 's.end_date >= :start_date';
+                $conditions[] = 's.start_date >= :start_date';
                 $params['start_date'] = $searchStart;
             } else {
                 $errors[] = 'วันที่เริ่มต้นไม่ถูกต้อง';
@@ -636,7 +566,7 @@ if ($action === 'list') {
 
         if ($searchEnd !== '') {
             if (validDate($searchEnd)) {
-                $conditions[] = 's.start_date <= :end_date';
+                $conditions[] = 's.end_date <= :end_date';
                 $params['end_date'] = $searchEnd;
             } else {
                 $errors[] = 'วันที่สิ้นสุดไม่ถูกต้อง';
@@ -657,7 +587,24 @@ if ($action === 'list') {
             ? ' WHERE ' . implode(' AND ', $conditions)
             : '';
 
-        /* จำนวนรายการที่ค้นพบ */
+        $stmt = $pdo->prepare("
+            SELECT
+                COUNT(*) AS total,
+                COALESCE(SUM(s.status = 'กำลังฝึกงาน'), 0) AS active,
+                COALESCE(SUM(s.status = 'สิ้นสุดการฝึกงาน'), 0) AS finished,
+                COALESCE(SUM(s.status = 'ยกเลิก'), 0) AS cancelled
+            FROM students s
+            LEFT JOIN users u ON u.user_id = s.user_id
+            $where
+        ");
+
+        $stmt->execute($params);
+        $result = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        foreach ($stats as $key => $value) {
+            $stats[$key] = (int)($result[$key] ?? 0);
+        }
+
         $stmt = $pdo->prepare("
             SELECT COUNT(*)
             FROM students s
@@ -668,16 +615,10 @@ if ($action === 'list') {
         $stmt->execute($params);
         $totalRecords = (int)$stmt->fetchColumn();
 
-        /* Pagination */
-        $totalPages = max(
-            1,
-            (int)ceil($totalRecords / $perPage)
-        );
-
+        $totalPages = max(1, (int)ceil($totalRecords / $perPage));
         $page = min($page, $totalPages);
         $offset = ($page - 1) * $perPage;
 
-        /* รายชื่อนักศึกษา */
         $stmt = $pdo->prepare("
             SELECT
                 s.student_id,
@@ -737,7 +678,6 @@ $adminName = $_SESSION['fullname']
     ?? $_SESSION['username']
     ?? ($isStaff ? 'เจ้าหน้าที่' : 'ผู้ดูแลระบบ');
 
-// ดึงชื่อและรูปโปรไฟล์ล่าสุด (เหมือนหน้าแดชบอร์ด)
 $profileImage = null;
 
 try {
@@ -748,6 +688,7 @@ try {
         WHERE u.user_id = :user_id
         LIMIT 1
     ");
+
     $uStmt->execute(['user_id' => (int)$_SESSION['user_id']]);
     $uData = $uStmt->fetch(PDO::FETCH_ASSOC);
 
@@ -755,13 +696,16 @@ try {
         $adminName = $uData['fullname'] ?: $adminName;
         $profileImage = $uData['profile_image'] ?? null;
     }
+
 } catch (Throwable $e) {
 }
 
-$imagePath = !empty($profileImage) ? __DIR__ . '/' . ltrim((string)$profileImage, '/\\') : '';
+$imagePath = !empty($profileImage)
+    ? __DIR__ . '/' . ltrim((string)$profileImage, '/\\')
+    : '';
+
 $hasProfileImage = !empty($profileImage) && is_file($imagePath);
 $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
-
 ?>
 
 <!DOCTYPE html>
@@ -782,12 +726,14 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
 <style>
+/* =========================================
+   พื้นฐาน
+========================================= */
 .students-content {
     width: 100%;
     min-width: 0;
 }
 
-/* ไม่ครอบ header เพื่อให้ header เหมือนหน้าแดชบอร์ดทุกประการ */
 .students-content > :not(.dashboard-header),
 .students-content > :not(.dashboard-header) * {
     box-sizing: border-box;
@@ -797,9 +743,13 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
     background: #fff;
     border: 1px solid #edf0f5;
     border-radius: 16px;
-    padding: 23px;
+    padding: 24px 26px;
     margin-bottom: 22px;
     box-shadow: 0 4px 18px rgba(15,23,42,.045);
+    font-family: 'Prompt', sans-serif;
+    color: #1f2937;
+    font-size: 14px;
+    line-height: 1.6;
 }
 
 .student-panel-header {
@@ -813,54 +763,20 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 
 .student-panel-header h2 {
     font-size: 17px;
-    font-weight: 700;
-    color: #172033;
+    font-weight: 600;
+    color: #263348;
     margin: 0;
 }
 
 .student-panel-header p {
-    font-size: 12px;
-    color: #8490a1;
-    margin: 5px 0 0;
+    font-size: 13px;
+    color: #8a93a3;
+    margin: 3px 0 0;
 }
 
-.search-top-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: 8px;
-    align-items: center;
-    margin-bottom: 12px;
-}
-
-.search-top-row .field { gap: 0; }
-.search-top-row input {
-    height: 40px;
-    padding: 8px 13px;
-}
-
-.search-grid {
-    display: grid;
-    grid-template-columns: minmax(150px, 1.15fr) repeat(2, minmax(145px, 1fr)) minmax(160px, 1.1fr);
-    gap: 10px;
-    align-items: end;
-}
-
-.search-grid .field { gap: 5px; }
-.search-grid .field label {
-    font-size: 11px;
-    line-height: 1.35;
-    color: #64748b;
-    font-weight: 500;
-}
-.search-grid .field input,
-.search-grid .field select {
-    height: 36px;
-    min-height: 36px;
-    padding: 6px 10px;
-    font-size: 12px;
-    border-radius: 7px;
-}
-
+/* =========================================
+   ช่องกรอกข้อมูล
+========================================= */
 .field {
     display: flex;
     flex-direction: column;
@@ -870,21 +786,21 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 
 .field label {
     font-size: 13px;
-    color: #374151;
-    font-weight: 600;
+    color: #4b5563;
+    font-weight: 500;
 }
 
 .field input,
 .field select,
 .field textarea {
     width: 100%;
-    border: 1px solid #dfe4ec;
-    border-radius: 9px;
+    border: 1px solid #e1e4ea;
+    border-radius: 10px;
     padding: 10px 12px;
     background: #fff;
     color: #263348;
     font-family: 'Prompt', sans-serif;
-    font-size: 13px;
+    font-size: 14px;
     outline: none;
 }
 
@@ -898,6 +814,17 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
     resize: vertical;
 }
 
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+    border-color: #3b5bdb;
+    box-shadow: 0 0 0 3px rgba(59,91,219,.12);
+}
+
+.field input::placeholder {
+    color: #a8afbb;
+}
+
 .field-hint {
     display: block;
     margin-top: 2px;
@@ -906,21 +833,9 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
     line-height: 1.5;
 }
 
-.field input:focus,
-.field select:focus,
-.field textarea:focus {
-    border-color: #3976c5;
-    box-shadow: 0 0 0 3px rgba(57,118,197,.10);
-}
-
-.search-actions,
-.form-actions {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-top: 19px;
-}
-
+/* =========================================
+   ปุ่ม
+========================================= */
 .btn-primary,
 .btn-outline {
     display: inline-flex;
@@ -928,10 +843,10 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
     align-items: center;
     gap: 7px;
     min-height: 40px;
-    border-radius: 9px;
+    border-radius: 10px;
     padding: 9px 17px;
     font-family: 'Prompt', sans-serif;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 500;
     text-decoration: none;
     cursor: pointer;
@@ -939,13 +854,13 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 }
 
 .btn-primary {
-    background: #2563a9;
+    background: #3b5bdb;
     color: #fff;
-    border: 1px solid #2563a9;
+    border: 1px solid #3b5bdb;
 }
 
 .btn-primary:hover {
-    background: #1d4f89;
+    background: #3351c4;
     color: #fff;
 }
 
@@ -959,47 +874,197 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
     background: #f5f7fa;
 }
 
-.search-top-row .btn-primary,
-.search-top-row .btn-outline {
-    height: 40px;
-    min-height: 40px;
-    padding: 0 15px;
+.filter-btn {
+    box-sizing: border-box;
+    width: 96px;
+    min-width: 96px;
+    height: 42px;
+    min-height: 42px;
+    padding: 0;
+    margin: 0;
+    border: 1px solid #3b5bdb;
+    border-radius: 10px;
+    background: #3b5bdb;
+    color: #fff;
+    font-family: 'Prompt', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     white-space: nowrap;
+    cursor: pointer;
+    transition: background .15s;
 }
 
+.filter-btn:hover {
+    background: #3351c4;
+}
+
+.filter-btn.filter-btn-reset {
+    background: #fff;
+    border-color: #e1e4ea;
+    color: #4b5563;
+}
+
+.filter-btn.filter-btn-reset:hover {
+    background: #f7f8fa;
+}
+
+/* =========================================
+   การ์ดรายชื่อนักศึกษาใบเดียว
+========================================= */
+.students-list-panel {
+    background: #fff;
+    border: 1px solid #edf0f5;
+    border-radius: 16px;
+    padding: 24px 26px;
+    margin-bottom: 22px;
+    box-shadow: 0 4px 18px rgba(15,23,42,.045);
+}
+
+/* หัวข้อและจำนวนรายการ */
+.students-list-panel .student-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 22px;
+}
+
+.students-list-panel .student-panel-header h2 {
+    font-size: 17px;
+    font-weight: 600;
+    color: #263348;
+    margin: 0;
+}
+
+/* =========================================
+   ฟอร์มค้นหา
+========================================= */
+.student-search-form {
+    width: 100%;
+}
+
+.student-search-form.is-staff {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 12px;
+    width: 100%;
+    margin-bottom: 20px;
+}
+
+.student-search-form.is-staff .search-top-row,
+.student-search-form.is-staff .search-grid {
+    display: contents;
+}
+
+.search-top-row {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto auto;
+    gap: 10px;
+    align-items: end;
+    margin-bottom: 14px;
+}
+
+.search-top-row .field {
+    gap: 6px;
+}
+
+.search-top-row .field label,
+.search-grid .field label {
+    font-size: 12.5px;
+    color: #8a93a3;
+    font-weight: 500;
+}
+
+.search-top-row input {
+    height: 42px;
+    padding: 8px 14px;
+}
+
+.search-grid {
+    display: grid;
+    grid-template-columns: minmax(150px,1.15fr) repeat(2,minmax(145px,1fr)) minmax(160px,1.1fr);
+    gap: 14px;
+    align-items: end;
+}
+
+.search-grid .field {
+    gap: 6px;
+}
+
+.search-grid .field input,
+.search-grid .field select {
+    height: 42px;
+    min-height: 42px;
+    font-size: 13px;
+    border-radius: 9px;
+    padding: 6px 12px;
+}
+
+/* Staff: ช่องค้นหาชื่อ */
+.student-search-form.is-staff .search-top-row .field {
+    order: 1;
+    flex: 2 1 240px;
+    min-width: 150px;
+}
+
+/* Staff: วันที่และสถานะ */
+.student-search-form.is-staff .search-grid .field {
+    order: 2;
+    flex: 1 1 150px;
+    min-width: 120px;
+}
+
+/* Staff: ปุ่ม */
+.student-search-form.is-staff .filter-btn {
+    order: 3;
+    flex: 0 0 96px;
+    width: 96px;
+}
+
+/* =========================================
+   จำนวนรายการ
+========================================= */
 .student-counts {
     display: flex;
     flex-wrap: wrap;
-    gap: 7px;
     align-items: center;
+    gap: 8px 10px;
 }
 
 .count-chip {
-    background: #f4f6fa;
-    color: #64748b;
-    padding: 6px 10px;
-    border-radius: 8px;
-    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #f0f4ff;
+    color: #3b5bdb;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 13px;
     white-space: nowrap;
 }
 
 .count-chip strong {
-    color: #172033;
-    margin-left: 3px;
+    font-size: 14px;
+    font-weight: 700;
+    color: inherit;
 }
 
-.count-chip.green strong {
-    color: #16834a;
-}
-
-.count-chip.gray strong {
-    color: #64748b;
-}
-
+.count-chip.green strong,
+.count-chip.gray strong,
 .count-chip.red strong {
-    color: #c24141;
+    color: inherit;
 }
 
+/* =========================================
+   ตาราง
+========================================= */
 .table-responsive {
     width: 100%;
     overflow-x: auto;
@@ -1007,134 +1072,163 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 
 .students-table {
     width: 100%;
-    min-width: 1050px;
+    min-width: 1000px;
     border-collapse: collapse;
-    font-size: 12px;
+    font-size: 14px;
 }
 
 .students-table th {
-    padding: 13px 12px;
-    background: #f5f7fb;
-    color: #475569;
-    text-align: left;
+    padding: 14px 12px;
+    background: #edf3ff;
+    color: #263348;
+    text-align: center;
     white-space: nowrap;
     font-weight: 600;
-    border-bottom: 1px solid #e8edf4;
+    font-size: 13px;
+    border-bottom: 1px solid #dce6f7;
+}
+
+.students-table th:first-child {
+    border-top-left-radius: 10px;
+}
+
+.students-table th:last-child {
+    border-top-right-radius: 10px;
 }
 
 .students-table td {
-    padding: 13px 12px;
+    padding: 15px 12px;
     color: #526071;
-    border-bottom: 1px solid #edf0f5;
+    border-bottom: 1px solid #f2f4f7;
     vertical-align: middle;
+    text-align: center;
 }
 
 .students-table tbody tr:hover {
-    background: #fafcff;
+    background: #f8faff;
 }
 
 .students-table tbody tr:last-child td {
     border-bottom: none;
 }
 
-.student-code-link,
 .student-name-link {
-    color: #2563a9;
+    color: #263348;
     text-decoration: none;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
 }
 
-.student-code-link:hover,
 .student-name-link:hover {
-    color: #174878;
-    text-decoration: underline;
-}
-
-.student-name-link {
-    color: #263348;
+    color: #3b5bdb;
 }
 
 .student-sub {
     display: block;
-    font-size: 11px;
-    color: #8a94a5;
+    font-size: 12px;
+    color: #8a93a3;
     font-weight: 400;
     margin-top: 3px;
 }
 
+/* =========================================
+   สถานะ
+========================================= */
 .status-badge {
     display: inline-flex;
-    padding: 5px 10px;
-    border-radius: 20px;
-    font-size: 11px;
-    font-weight: 600;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border-radius: 0;
+    font-size: 13px;
+    font-weight: 400;
     white-space: nowrap;
+    background: none;
+    color: #263348;
 }
 
-.status-badge.active {
-    color: #16834a;
-    background: #e8f7ee;
+.status-badge::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #b7bdc8;
+    flex: 0 0 7px;
 }
 
-.status-badge.ended {
-    color: #64748b;
-    background: #edf0f4;
+.status-badge.active::before {
+    background: #2f9e6b;
 }
 
-.status-badge.cancelled {
-    color: #c24141;
-    background: #fff0f0;
+.status-badge.ended::before {
+    background: #b7bdc8;
 }
 
+.status-badge.cancelled::before {
+    background: #d1453b;
+}
+
+/* =========================================
+   ปุ่มจัดการ
+========================================= */
 .action-group {
     display: flex;
-    gap: 7px;
+    gap: 8px;
     justify-content: center;
     white-space: nowrap;
 }
 
 .action-icon {
-    width: 33px;
-    height: 33px;
-    border: 0;
-    border-radius: 8px;
+    width: 36px;
+    height: 36px;
+    border: 1px solid transparent;
+    border-radius: 10px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     text-decoration: none;
-    font-size: 13px;
+    font-size: 14px;
     transition: .2s;
 }
 
 .action-edit {
-    background: #fff5e8;
-    color: #a56a12;
+    background: #eef2ff;
+    color: #3b5bdb;
+    border-color: #d9e1ff;
 }
 
 .action-edit:hover {
-    background: #ffebcc;
+    background: #3b5bdb;
+    color: #fff;
 }
 
 .action-delete {
-    background: #fff0f0;
-    color: #c24141;
+    background: #fef1f0;
+    color: #d1453b;
+    border-color: #f8d7d3;
 }
 
 .action-delete:hover {
-    background: #ffdddd;
+    background: #d1453b;
+    color: #fff;
 }
 
+/* =========================================
+   ไม่พบข้อมูล
+========================================= */
 .empty-state {
     padding: 45px 15px !important;
     text-align: center;
     color: #8b95a5 !important;
 }
 
+/* =========================================
+   Pagination
+========================================= */
 .pagination {
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-end;
     align-items: center;
     flex-wrap: wrap;
     gap: 12px;
@@ -1171,8 +1265,8 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 
 .pagination-links .current {
     color: #fff;
-    background: #2563a9;
-    border-color: #2563a9;
+    background: #3b5bdb;
+    border-color: #3b5bdb;
 }
 
 .pagination-links .disabled {
@@ -1180,9 +1274,12 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
     pointer-events: none;
 }
 
+/* =========================================
+   ฟอร์มแก้ไข
+========================================= */
 .form-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2,minmax(0,1fr));
     gap: 17px;
 }
 
@@ -1192,11 +1289,11 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 
 .form-section-title {
     grid-column: 1 / -1;
-    font-size: 14px;
-    font-weight: 700;
-    color: #2563a9;
+    font-size: 15px;
+    font-weight: 600;
+    color: #263348;
     padding-bottom: 9px;
-    border-bottom: 1px solid #edf0f5;
+    border-bottom: 1px solid #eceef2;
     margin-top: 8px;
 }
 
@@ -1213,6 +1310,7 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
     gap: 10px;
     padding-top: 16px;
     border-top: 1px solid #edf0f5;
+    margin-top: 19px;
 }
 
 .form-actions .btn-cancel,
@@ -1228,46 +1326,39 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 }
 
 .form-actions .btn-cancel {
-    background: #dc3545;
-    border: 1px solid #dc3545;
-    color: #fff;
-}
-
-.form-actions .btn-cancel:hover {
-    background: #bb2d3b;
-    border-color: #bb2d3b;
-    color: #fff;
+    background: #fff;
+    border: 1px solid #e1e4ea;
+    color: #526071;
 }
 
 .form-actions .btn-save {
-    background: #198754;
-    border: 1px solid #198754;
+    background: #3b5bdb;
+    border: 1px solid #3b5bdb;
     color: #fff;
 }
 
-.form-actions .btn-save:hover {
-    background: #157347;
-    border-color: #157347;
-    color: #fff;
-}
-
+/* =========================================
+   Alert
+========================================= */
 .form-alert {
-    background: #fff1f1;
-    color: #b42323;
-    border: 1px solid #f4d0d0;
+    background: #fef4f3;
+    color: #b23a31;
+    border: 1px solid #f6d9d6;
     padding: 12px 15px;
     border-radius: 10px;
-    font-size: 13px;
+    font-size: 13.5px;
     margin-bottom: 18px;
 }
 
 .form-alert.success {
-    background: #eaf8ef;
-    color: #187345;
-    border-color: #ccebd6;
+    background: #f0faf5;
+    color: #1f7a50;
+    border-color: #d5efe2;
 }
 
-/* Popup */
+/* =========================================
+   Popup
+========================================= */
 .student-modal-backdrop {
     position: fixed;
     inset: 0;
@@ -1286,12 +1377,13 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 
 .student-modal {
     background: #fff;
-    width: min(680px, 100%);
+    width: min(680px,100%);
     max-height: 90vh;
     overflow-y: auto;
     border-radius: 18px;
     box-shadow: 0 24px 70px rgba(0,0,0,.22);
     animation: modalIn .2s ease;
+    font-family: 'Prompt',sans-serif;
 }
 
 @keyframes modalIn {
@@ -1382,7 +1474,7 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 
 .detail-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2,minmax(0,1fr));
     gap: 0 18px;
 }
 
@@ -1420,7 +1512,7 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 }
 
 .confirm-modal {
-    width: min(420px, 100%);
+    width: min(420px,100%);
 }
 
 .warning-icon {
@@ -1456,7 +1548,7 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
     color: #fff;
     border-radius: 9px;
     padding: 9px 18px;
-    font-family: 'Prompt', sans-serif;
+    font-family: 'Prompt',sans-serif;
     font-size: 13px;
     cursor: pointer;
 }
@@ -1465,15 +1557,27 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
     background: #a92d2d;
 }
 
+/* =========================================
+   Responsive
+========================================= */
 @media(max-width:1100px) {
-    .search-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+    .student-search-form.is-staff {
+        flex-wrap: wrap;
+    }
+
+    .student-search-form.is-staff .search-top-row .field {
+        flex: 1 1 100%;
+    }
+
+    .student-search-form.is-staff .search-grid .field {
+        flex: 1 1 180px;
     }
 }
 
 @media(max-width:850px) {
-    .student-panel {
-        padding: 17px;
+    .student-panel,
+    .students-list-panel {
+        padding: 18px;
     }
 }
 
@@ -1484,28 +1588,39 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
         grid-template-columns: 1fr;
     }
 
-    .search-top-row {
-        grid-template-columns: minmax(0, 1fr) auto auto;
-        gap: 6px;
+    .students-list-panel {
+        padding: 14px;
     }
-    .search-top-row .btn-primary,
-    .search-top-row .btn-outline {
-        padding: 0 10px;
-        font-size: 12px;
+
+    .students-list-panel .student-panel-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .students-list-panel .student-counts {
+        justify-content: flex-start;
+        width: 100%;
+    }
+
+    .student-search-form.is-staff {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .student-search-form.is-staff .search-top-row .field,
+    .student-search-form.is-staff .search-grid .field {
+        flex: 1 1 100%;
+    }
+
+    .student-search-form.is-staff .filter-btn {
+        flex: 1 1 calc(50% - 6px);
+        width: auto;
     }
 
     .form-grid .full,
     .form-section-title,
     .detail-item.full {
         grid-column: auto;
-    }
-
-    .student-panel {
-        padding: 14px;
-    }
-
-    .student-counts {
-        width: 100%;
     }
 
     .modal-body {
@@ -1529,145 +1644,6 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
         min-width: 0;
     }
 }
-
-/* =====================================================
-   Calm redesign overrides — โทนเรียบ สีเน้นสีเดียว
-   ===================================================== */
-body{background:#f7f8fa}
-.students-content,.student-modal-backdrop{
-  --ink:#1f2937;--ink-2:#4b5563;--ink-3:#8a93a3;
-  --line:#eceef2;--line-2:#f2f4f7;--bg:#f7f8fa;
-  --accent:#3b5bdb;--accent-hover:#3351c4;--accent-soft:#eef2ff;
-  --ok:#2f9e6b;--warn:#d9922b;--bad:#d1453b;--idle:#b7bdc8;
-}
-/* ตัวอักษรของเนื้อหา — ตั้งที่การ์ด ไม่ตั้งที่ wrapper เพื่อไม่ให้กระทบ header */
-.student-panel,.student-modal{font-family:'Prompt',sans-serif;color:var(--ink);font-size:14px;line-height:1.6;font-variant-numeric:tabular-nums}
-.form-alert{font-family:'Prompt',sans-serif}
-
-/* Header: ใช้สไตล์จาก style.css เหมือนหน้าแดชบอร์ด (ไม่ override) */
-
-/* Panels */
-.student-panel{border:1px solid var(--line);border-radius:14px;padding:24px 26px;margin-bottom:20px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
-.student-panel-header{margin-bottom:20px}
-.student-panel-header h2{font-size:16px;font-weight:600;color:var(--ink)}
-.student-panel-header p{font-size:13px;color:var(--ink-3);margin:3px 0 0}
-
-/* Search (กะทัดรัดขึ้น) */
-.student-panel.search-panel{padding:20px 26px}
-.search-top-row{gap:10px;margin-bottom:14px}
-.search-top-row input{height:42px;padding:8px 14px;font-size:14px}
-.search-grid{gap:14px}
-.search-grid .field{gap:6px}
-.search-grid .field label{font-size:12.5px;color:var(--ink-3);font-weight:500}
-.search-grid .field input,.search-grid .field select{height:40px;min-height:40px;font-size:14px;border-radius:10px;padding:6px 12px}
-.field label{font-size:13px;color:var(--ink-2);font-weight:500}
-.field input,.field select,.field textarea{border:1px solid #e1e4ea;border-radius:10px;font-size:14px;color:var(--ink)}
-.field input::placeholder{color:#a8afbb}
-.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(59,91,219,.12)}
-.field-hint{font-size:12px;color:var(--ink-3)}
-
-/* Buttons */
-.btn-primary,.btn-outline{border-radius:10px;font-size:14px;font-weight:500}
-.btn-primary{background:var(--accent);border-color:var(--accent)}
-.btn-primary:hover{background:var(--accent-hover)}
-.btn-outline{color:var(--ink-2);border-color:#e1e4ea}
-.btn-outline:hover{background:var(--bg)}
-.search-top-row .btn-primary,.search-top-row .btn-outline{height:42px;min-height:42px;padding:0 20px}
-
-/* Count chips → ข้อความธรรมดา + จุดสี */
-.student-counts{gap:6px 22px}
-.count-chip{display:inline-flex;align-items:center;gap:7px;background:none;padding:0;border-radius:0;font-size:13px;color:var(--ink-3)}
-.count-chip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent);flex:0 0 7px}
-.count-chip.green::before{background:var(--ok)}
-.count-chip.gray::before{background:var(--idle)}
-.count-chip.red::before{background:var(--bad)}
-.count-chip strong{margin-left:0;font-size:15px;font-weight:600}
-.count-chip.green strong{color:#168b58}
-.count-chip.gray strong{color:var(--ink-2)}
-.count-chip.red strong{color:#c24141}
-
-/* Table */
-.students-table{font-size:14px;min-width:1000px}
-.students-table th{background:#f1f4fb;color:var(--ink);font-size:14px;font-weight:600;padding:13px 16px;border-bottom:2px solid #dbe2f3}
-.students-table th:first-child{border-top-left-radius:10px}
-.students-table th:last-child{border-top-right-radius:10px}
-.students-table td{padding:16px;color:var(--ink-2);border-bottom:1px solid var(--line-2)}
-.students-table td:first-child{color:var(--ink-3)}
-.students-table tbody tr:hover{background:#fafbfc}
-.student-name-link{color:var(--ink);font-weight:500}
-.student-name-link:hover{color:var(--accent);text-decoration:none}
-.student-sub{font-size:12.5px;color:var(--ink-3);margin-top:2px}
-
-/* Status: จุดสี + ข้อความ */
-.status-badge{align-items:center;gap:8px;padding:0;border-radius:0;font-size:13.5px;font-weight:400;background:none;color:var(--ink)}
-.status-badge::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--idle);flex:0 0 7px}
-.status-badge.active,.status-badge.ended,.status-badge.cancelled{background:none;color:var(--ink)}
-.status-badge.active::before{background:var(--ok)}
-.status-badge.ended::before{background:var(--idle)}
-.status-badge.cancelled::before{background:var(--idle)}
-
-/* Action icons: เทา แล้วค่อยมีสีตอนเอาเมาส์ชี้ */
-.action-group{gap:8px}
-.action-icon{width:36px;height:36px;font-size:14px;border:1px solid transparent;border-radius:10px}
-.action-edit{background:var(--accent-soft);color:var(--accent);border-color:#d9e1ff}
-.action-edit:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
-.action-delete{background:#fef1f0;color:var(--bad);border-color:#f8d7d3}
-.action-delete:hover{background:var(--bad);color:#fff;border-color:var(--bad)}
-
-/* Pagination */
-.pagination{border-top:1px solid var(--line-2);margin-top:18px;padding-top:16px;justify-content:flex-end}
-.pagination-info{font-size:13px;color:var(--ink-3)}
-.pagination-links a,.pagination-links span{border-color:#e1e4ea;border-radius:8px;color:var(--ink-2);font-size:13px}
-.pagination-links .current{background:var(--accent);border-color:var(--accent);color:#fff}
-
-/* Alerts */
-.form-alert{border-radius:10px;font-size:13.5px;background:#fef4f3;color:#b23a31;border-color:#f6d9d6}
-.form-alert.success{background:#f0faf5;color:#1f7a50;border-color:#d5efe2}
-
-/* Edit form */
-.form-section-title{font-size:15px;font-weight:600;color:var(--ink);border-bottom-color:var(--line)}
-.form-actions .btn-cancel{background:#fff;border:1px solid #e1e4ea;color:var(--ink-2)}
-.form-actions .btn-cancel:hover{background:var(--bg);border-color:#e1e4ea;color:var(--ink)}
-.form-actions .btn-save{background:var(--accent);border-color:var(--accent)}
-.form-actions .btn-save:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
-
-/* Modal */
-.student-modal{border-radius:16px}
-.modal-head h3{font-weight:600}
-.modal-head p{font-size:12.5px}
-.modal-close{background:var(--bg);color:var(--ink-3)}
-.detail-hero{background:var(--accent-soft);border-color:transparent}
-.detail-avatar{background:#fff;color:var(--accent)}
-.detail-hero h4{font-weight:600}
-.detail-item span{font-size:12.5px;color:var(--ink-3)}
-.detail-item strong{font-size:14px;font-weight:500;color:var(--ink)}
-.confirm-title{font-weight:600}
-.btn-delete-confirm{border-radius:10px;font-size:14px;font-weight:500}
-
-@media(max-width:850px){.student-panel{padding:18px}}
-/* ปุ่มค้นหา / ล้างค่า — แพทเทินเดียวกันทุกหน้า (ขนาด 96 x 42 px เท่ากัน) */
-.filter-btn{box-sizing:border-box;width:96px;min-width:96px;height:42px;min-height:42px;padding:0;margin:0;border:1px solid #3b5bdb;border-radius:10px;background:#3b5bdb;color:#fff;font-family:'Prompt',sans-serif;font-size:14px;font-weight:500;line-height:1;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer;box-shadow:none;transform:none;transition:background .15s}
-.filter-btn:hover{background:#3351c4;box-shadow:none;transform:none}
-.filter-btn.filter-btn-reset{background:#fff;border-color:#e1e4ea;color:#4b5563}
-.filter-btn.filter-btn-reset:hover{background:#f7f8fa}
-/* เจ้าหน้าที่: ช่องค้นหาชื่อ + ช่วงวันที่ + สถานะ + ปุ่ม อยู่บรรทัดเดียวกัน (ตัดบรรทัดอัตโนมัติบนจอเล็ก) */
-.search-top-row{align-items:end}
-.search-top-row .field{gap:6px}
-.search-top-row .field label{font-size:12.5px;color:var(--ink-3);font-weight:500}
-.student-search-form.is-staff{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
-.student-search-form.is-staff .search-top-row,
-.student-search-form.is-staff .search-grid{display:contents}
-.student-search-form.is-staff .search-top-row .field{order:1;flex:2 1 240px}
-.student-search-form.is-staff .search-grid .field{order:2;flex:1 1 150px}
-.student-search-form.is-staff .filter-btn{order:3;flex:0 0 96px;height:40px;min-height:40px}
-.student-search-form.is-staff .search-top-row input{height:40px}
-/* ป้ายสรุปจำนวน: ขนาดและรูปแบบเดียวกับป้าย "N รายการ" ของหน้าอื่น */
-.student-counts{gap:8px 10px}
-.count-chip{gap:8px;padding:5px 12px;border-radius:20px;background:var(--accent-soft);color:var(--accent);font-size:14px;font-weight:500}
-.count-chip strong{font-size:15px;font-weight:700;color:inherit}
-.count-chip.green strong,.count-chip.gray strong,.count-chip.red strong{color:inherit}
-/* จัดข้อความทุกคอลัมน์ (หัวตารางและข้อมูล) ให้อยู่กึ่งกลาง */
-.students-table th,.students-table td{text-align:center}
 </style>
 </head>
 
@@ -1758,49 +1734,30 @@ body{background:#f7f8fa}
 
                         <div class="form-grid">
 
-                            <div class="form-section-title">
-                                ข้อมูลส่วนตัว
-                            </div>
+                            <div class="form-section-title">ข้อมูลส่วนตัว</div>
 
                             <div class="field">
                                 <label>ชื่อ - สกุล <span class="required">*</span></label>
-                                <input
-                                    type="text"
-                                    name="fullname"
-                                    required
-                                    maxlength="150"
-                                    value="<?= h($formData['fullname']) ?>"
-                                >
+                                <input type="text" name="fullname" required maxlength="150"
+                                    value="<?= h($formData['fullname']) ?>">
                             </div>
 
                             <div class="field">
                                 <label>ชื่อผู้ใช้</label>
-                                <input
-                                    type="text"
-                                    value="<?= h($editStudent['username'] ?? '') ?>"
-                                    disabled
-                                >
+                                <input type="text"
+                                    value="<?= h($editStudent['username'] ?? '') ?>" disabled>
                             </div>
 
                             <div class="field">
                                 <label>เบอร์โทรศัพท์</label>
-                                <input
-                                    type="text"
-                                    name="phone"
-                                    maxlength="20"
-                                    value="<?= h($formData['phone']) ?>"
-                                >
+                                <input type="text" name="phone" maxlength="20"
+                                    value="<?= h($formData['phone']) ?>">
                             </div>
 
                             <div class="field">
                                 <label>อีเมล <span class="required">*</span></label>
-                                <input
-                                    type="email"
-                                    name="email"
-                                    required
-                                    maxlength="150"
-                                    value="<?= h($formData['email']) ?>"
-                                >
+                                <input type="email" name="email" required maxlength="150"
+                                    value="<?= h($formData['email']) ?>">
                             </div>
 
                             <div class="field full">
@@ -1808,107 +1765,73 @@ body{background:#f7f8fa}
                                 <textarea name="address"><?= h($formData['address']) ?></textarea>
                             </div>
 
-                            <div class="form-section-title">
-                                ข้อมูลการศึกษา
-                            </div>
+                            <div class="form-section-title">ข้อมูลการศึกษา</div>
 
                             <div class="field">
                                 <label>สถานศึกษา</label>
-                                <input
-                                    type="text"
-                                    name="institution"
-                                    maxlength="200"
-                                    value="<?= h($formData['institution']) ?>"
-                                >
+                                <input type="text" name="institution" maxlength="200"
+                                    value="<?= h($formData['institution']) ?>">
                             </div>
 
                             <div class="field">
                                 <label>คณะ</label>
-                                <input
-                                    type="text"
-                                    name="faculty"
-                                    maxlength="150"
-                                    value="<?= h($formData['faculty']) ?>"
-                                >
+                                <input type="text" name="faculty" maxlength="150"
+                                    value="<?= h($formData['faculty']) ?>">
                             </div>
 
                             <div class="field">
                                 <label>สาขาวิชา</label>
-                                <input
-                                    type="text"
-                                    name="major"
-                                    maxlength="150"
-                                    value="<?= h($formData['major']) ?>"
-                                >
+                                <input type="text" name="major" maxlength="150"
+                                    value="<?= h($formData['major']) ?>">
                             </div>
 
-                            <div class="form-section-title">
-                                ข้อมูลการฝึกงาน
-                            </div>
+                            <div class="form-section-title">ข้อมูลการฝึกงาน</div>
 
                             <div class="field">
                                 <label>วันที่เริ่มฝึกงาน <span class="required">*</span></label>
-                                <input
-                                    type="date"
-                                    name="start_date"
-                                    required
-                                    value="<?= h($formData['start_date']) ?>"
-                                >
+                                <input type="date" name="start_date" required
+                                    value="<?= h($formData['start_date']) ?>">
                             </div>
 
                             <div class="field">
                                 <label>วันที่สิ้นสุดการฝึกงาน <span class="required">*</span></label>
-                                <input
-                                    type="date"
-                                    name="end_date"
-                                    required
-                                    value="<?= h($formData['end_date']) ?>"
-                                >
+                                <input type="date" name="end_date" required
+                                    value="<?= h($formData['end_date']) ?>">
                             </div>
 
                             <div class="field">
                                 <label>หน่วยงาน / แผนก</label>
                                 <select name="department_id">
                                     <option value="">เลือกหน่วยงาน</option>
-
                                     <?php foreach ($departments as $d): ?>
-                                        <option
-                                            value="<?= (int)$d['department_id'] ?>"
-                                            <?= (string)$formData['department_id'] === (string)$d['department_id'] ? 'selected' : '' ?>
-                                        >
+                                        <option value="<?= (int)$d['department_id'] ?>"
+                                            <?= (string)$formData['department_id'] === (string)$d['department_id'] ? 'selected' : '' ?>>
                                             <?= h($d['department_name']) ?>
                                         </option>
                                     <?php endforeach; ?>
-
                                 </select>
                             </div>
 
                             <div class="field">
                                 <label for="mentor_name">พี่เลี้ยง</label>
-                                <input
-                                    type="text"
-                                    id="mentor_name"
-                                    name="mentor_name"
+                                <input type="text" id="mentor_name" name="mentor_name"
                                     maxlength="150"
                                     value="<?= h($formData['mentor_name'] ?? '') ?>"
-                                    placeholder="กรอกชื่อ - นามสกุลพี่เลี้ยง"
-                                >
-                                <small class="field-hint">หากยังไม่ทราบชื่อพี่เลี้ยง สามารถเว้นว่างไว้และกรอกภายหลังได้</small>
+                                    placeholder="กรอกชื่อ - นามสกุลพี่เลี้ยง">
+                                <small class="field-hint">
+                                    หากยังไม่ทราบชื่อพี่เลี้ยง สามารถเว้นว่างไว้และกรอกภายหลังได้
+                                </small>
                             </div>
 
                             <div class="field">
                                 <label>สถานะนักศึกษา</label>
                                 <select name="status">
-
                                     <?php foreach ($statuses as $status): ?>
-                                        <option
-                                            value="<?= h($status) ?>"
-                                            <?= $formData['status'] === $status ? 'selected' : '' ?>
-                                        >
+                                        <option value="<?= h($status) ?>"
+                                            <?= $formData['status'] === $status ? 'selected' : '' ?>>
                                             <?= h($status) ?>
                                         </option>
                                     <?php endforeach; ?>
-
                                 </select>
                             </div>
 
@@ -1948,75 +1871,12 @@ body{background:#f7f8fa}
                     </div>
                 <?php endif; ?>
 
-                <!-- ค้นหาข้อมูล -->
-                <section class="student-panel search-panel">
+                <!-- =================================
+                     การ์ดรายชื่อนักศึกษาใบเดียว
+                ================================== -->
+                <section class="student-panel students-list-panel">
 
-                    <form method="GET" action="students.php" class="student-search-form <?= $isStaff ? 'is-staff' : '' ?>">
-
-                        <div class="search-top-row">
-                            <div class="field">
-                                <label for="keyword">ค้นหานักศึกษา</label>
-                                <input
-                                    type="text"
-                                    id="keyword"
-                                    name="keyword"
-                                    value="<?= h($searchKeyword) ?>"
-                                    placeholder="ค้นหาด้วยชื่อ-สกุล"
-                                    aria-label="ค้นหาด้วยชื่อ-สกุล"
-                                >
-                            </div>
-
-                            <button type="submit" class="filter-btn">ค้นหา</button>
-
-                            <a href="students.php" class="filter-btn filter-btn-reset">ล้างค่า</a>
-                        </div>
-
-                        <div class="search-grid <?= $isStaff ? 'is-staff' : '' ?>">
-                            <?php if (!$isStaff): ?>
-                            <div class="field">
-                                <label>หน่วยงาน / แผนก</label>
-                                <select name="department_id">
-                                    <option value="">ทุกหน่วยงาน</option>
-                                    <?php foreach ($departments as $d): ?>
-                                        <option
-                                            value="<?= (int)$d['department_id'] ?>"
-                                            <?= (string)$searchDepartment === (string)$d['department_id'] ? 'selected' : '' ?>
-                                        ><?= h($d['department_name']) ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                            <?php endif; ?>
-
-                            <div class="field">
-                                <label>ช่วงวันที่ฝึกงาน : เริ่มต้น</label>
-                                <input type="date" name="start_date" value="<?= h($searchStart) ?>">
-                            </div>
-
-                            <div class="field">
-                                <label>ถึง</label>
-                                <input type="date" name="end_date" value="<?= h($searchEnd) ?>">
-                            </div>
-
-                            <div class="field">
-                                <label>สถานะนักศึกษา</label>
-                                <select name="status">
-                                    <option value="">ทุกสถานะ</option>
-                                    <?php foreach ($statuses as $status): ?>
-                                        <option
-                                            value="<?= h($status) ?>"
-                                            <?= $searchStatus === $status ? 'selected' : '' ?>
-                                        ><?= h($status) ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                        </div>
-                    </form>
-
-                </section>
-
-                <!-- ตารางนักศึกษา -->
-                <section class="student-panel">
-
+                    <!-- หัวข้อและจำนวนรายการ -->
                     <div class="student-panel-header">
 
                         <div>
@@ -2044,6 +1904,87 @@ body{background:#f7f8fa}
 
                     </div>
 
+                    <!-- ฟอร์มค้นหา -->
+                    <form method="GET" action="students.php"
+                        class="student-search-form <?= $isStaff ? 'is-staff' : '' ?>">
+
+                        <div class="search-top-row">
+
+                            <div class="field">
+                                <label for="keyword">ค้นหานักศึกษา</label>
+                                <input
+                                    type="text"
+                                    id="keyword"
+                                    name="keyword"
+                                    value="<?= h($searchKeyword) ?>"
+                                    placeholder="ค้นหาด้วยชื่อ-สกุล"
+                                    aria-label="ค้นหาด้วยชื่อ-สกุล"
+                                >
+                            </div>
+
+                            <button type="submit" class="filter-btn">ค้นหา</button>
+
+                            <a href="students.php"
+                                class="filter-btn filter-btn-reset">ล้างค่า</a>
+
+                        </div>
+
+                        <div class="search-grid <?= $isStaff ? 'is-staff' : '' ?>">
+
+                            <?php if (!$isStaff): ?>
+                            <div class="field">
+                                <label>หน่วยงาน / แผนก</label>
+                                <select name="department_id">
+                                    <option value="">ทุกหน่วยงาน</option>
+
+                                    <?php foreach ($departments as $d): ?>
+                                        <option
+                                            value="<?= (int)$d['department_id'] ?>"
+                                            <?= (string)$searchDepartment === (string)$d['department_id'] ? 'selected' : '' ?>
+                                        >
+                                            <?= h($d['department_name']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+
+                                </select>
+                            </div>
+                            <?php endif; ?>
+
+                            <div class="field">
+                                <label>ช่วงวันที่ฝึกงาน : เริ่มต้น</label>
+                                <input type="date" name="start_date"
+                                    value="<?= h($searchStart) ?>">
+                            </div>
+
+                            <div class="field">
+                                <label>ถึง</label>
+                                <input type="date" name="end_date"
+                                    value="<?= h($searchEnd) ?>">
+                            </div>
+
+                            <div class="field">
+                                <label>สถานะนักศึกษา</label>
+                                <select name="status" id="studentStatusFilter">
+                                    <option value="">ทุกสถานะ</option>
+
+                                    <option value="กำลังฝึกงาน"
+                                        <?= $searchStatus === 'กำลังฝึกงาน' ? 'selected' : '' ?>>
+                                        กำลังฝึกงาน
+                                    </option>
+
+                                    <option value="สิ้นสุดการฝึกงาน"
+                                        <?= $searchStatus === 'สิ้นสุดการฝึกงาน' ? 'selected' : '' ?>>
+                                        สิ้นสุดการฝึกงาน
+                                    </option>
+
+                                </select>
+                            </div>
+
+                        </div>
+
+                    </form>
+
+                    <!-- ตารางนักศึกษา -->
                     <div class="table-responsive">
 
                         <table class="students-table">
@@ -2058,8 +1999,9 @@ body{background:#f7f8fa}
                                     <th>วันที่เริ่มฝึกงาน</th>
                                     <th>วันที่สิ้นสุด</th>
                                     <th>สถานะ</th>
+
                                     <?php if (!$isStaff): ?>
-                                    <th style="text-align:center">จัดการ</th>
+                                        <th>จัดการ</th>
                                     <?php endif; ?>
                                 </tr>
                             </thead>
@@ -2145,13 +2087,9 @@ body{background:#f7f8fa}
                                             <?php endif; ?>
                                         </td>
 
-                                        <td>
-                                            <?= h(thaiDate($r['start_date'])) ?>
-                                        </td>
+                                        <td><?= h(thaiDate($r['start_date'])) ?></td>
 
-                                        <td>
-                                            <?= h(thaiDate($r['end_date'])) ?>
-                                        </td>
+                                        <td><?= h(thaiDate($r['end_date'])) ?></td>
 
                                         <td>
                                             <span class="status-badge <?= h(statusClass($r['status'])) ?>">
@@ -2184,7 +2122,7 @@ body{background:#f7f8fa}
                                                 </button>
 
                                             </div>
-                                            </td>
+                                        </td>
                                         <?php endif; ?>
 
                                     </tr>
@@ -2201,16 +2139,15 @@ body{background:#f7f8fa}
 
                     <!-- Pagination -->
                     <?php if ($totalPages > 1): ?>
-                    <div class="pagination">
+
+                        <div class="pagination">
 
                             <div class="pagination-links">
 
                                 <a
                                     class="<?= $page <= 1 ? 'disabled' : '' ?>"
                                     href="<?= h(pageLink(max(1, $page - 1), $paginationParams)) ?>"
-                                >
-                                    ‹
-                                </a>
+                                >‹</a>
 
                                 <?php
                                 $startPage = max(1, $page - 2);
@@ -2219,9 +2156,7 @@ body{background:#f7f8fa}
 
                                 <?php if ($startPage > 1): ?>
 
-                                    <a href="<?= h(pageLink(1, $paginationParams)) ?>">
-                                        1
-                                    </a>
+                                    <a href="<?= h(pageLink(1, $paginationParams)) ?>">1</a>
 
                                     <?php if ($startPage > 2): ?>
                                         <span>…</span>
@@ -2232,15 +2167,11 @@ body{background:#f7f8fa}
                                 <?php for ($p = $startPage; $p <= $endPage; $p++): ?>
 
                                     <?php if ($p === $page): ?>
-
                                         <span class="current"><?= $p ?></span>
-
                                     <?php else: ?>
-
                                         <a href="<?= h(pageLink($p, $paginationParams)) ?>">
                                             <?= $p ?>
                                         </a>
-
                                     <?php endif; ?>
 
                                 <?php endfor; ?>
@@ -2260,13 +2191,12 @@ body{background:#f7f8fa}
                                 <a
                                     class="<?= $page >= $totalPages ? 'disabled' : '' ?>"
                                     href="<?= h(pageLink(min($totalPages, $page + 1), $paginationParams)) ?>"
-                                >
-                                    ›
-                                </a>
+                                >›</a>
 
                             </div>
 
-                    </div>
+                        </div>
+
                     <?php endif; ?>
 
                 </section>
@@ -2279,20 +2209,15 @@ body{background:#f7f8fa}
 
 </div>
 
-<!-- =================================================
+<!-- =========================================
      Popup รายละเอียดนักศึกษา
-================================================== -->
-<div
-    class="student-modal-backdrop"
-    id="detailBackdrop"
-    aria-hidden="true"
->
-    <section
-        class="student-modal"
+========================================= -->
+<div class="student-modal-backdrop" id="detailBackdrop" aria-hidden="true">
+
+    <section class="student-modal"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="detailTitle"
-    >
+        aria-labelledby="detailTitle">
 
         <div class="modal-head">
 
@@ -2301,12 +2226,8 @@ body{background:#f7f8fa}
                 <p>ข้อมูลส่วนตัว การศึกษา และการฝึกงาน</p>
             </div>
 
-            <button
-                type="button"
-                class="modal-close"
-                data-close="detail"
-                aria-label="ปิด"
-            >
+            <button type="button" class="modal-close"
+                data-close="detail" aria-label="ปิด">
                 <i class="fa-solid fa-xmark"></i>
             </button>
 
@@ -2327,9 +2248,7 @@ body{background:#f7f8fa}
 
             </div>
 
-            <div class="form-section-title">
-                ข้อมูลส่วนตัว
-            </div>
+            <div class="form-section-title">ข้อมูลส่วนตัว</div>
 
             <div class="detail-grid">
 
@@ -2350,9 +2269,7 @@ body{background:#f7f8fa}
 
             </div>
 
-            <div class="form-section-title">
-                ข้อมูลการศึกษา
-            </div>
+            <div class="form-section-title">ข้อมูลการศึกษา</div>
 
             <div class="detail-grid">
 
@@ -2373,9 +2290,7 @@ body{background:#f7f8fa}
 
             </div>
 
-            <div class="form-section-title">
-                ข้อมูลการฝึกงาน
-            </div>
+            <div class="form-section-title">ข้อมูลการฝึกงาน</div>
 
             <div class="detail-grid">
 
@@ -2412,22 +2327,18 @@ body{background:#f7f8fa}
         </div>
 
     </section>
+
 </div>
 
-<!-- =================================================
+<!-- =========================================
      Popup ยืนยันลบ
-================================================== -->
-<div
-    class="student-modal-backdrop"
-    id="deleteBackdrop"
-    aria-hidden="true"
->
-    <section
-        class="student-modal confirm-modal"
+========================================= -->
+<div class="student-modal-backdrop" id="deleteBackdrop" aria-hidden="true">
+
+    <section class="student-modal confirm-modal"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="deleteTitle"
-    >
+        aria-labelledby="deleteTitle">
 
         <div class="modal-body">
 
@@ -2470,23 +2381,9 @@ body{background:#f7f8fa}
 
             <form method="POST" action="students.php">
 
-                <input
-                    type="hidden"
-                    name="csrf_token"
-                    value="<?= h($csrf) ?>"
-                >
-
-                <input
-                    type="hidden"
-                    name="form_action"
-                    value="delete"
-                >
-
-                <input
-                    type="hidden"
-                    name="student_id"
-                    id="deleteStudentId"
-                >
+                <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+                <input type="hidden" name="form_action" value="delete">
+                <input type="hidden" name="student_id" id="deleteStudentId">
 
                 <button type="submit" class="btn-delete-confirm">
                     <i class="fa-solid fa-trash-can"></i>
@@ -2498,11 +2395,99 @@ body{background:#f7f8fa}
         </div>
 
     </section>
+
 </div>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
 
+    /* =========================================
+       ค้นหาอัตโนมัติ
+    ========================================= */
+    const studentSearchForm = document.querySelector('.student-search-form');
+
+    if (studentSearchForm) {
+
+        const keywordInput = studentSearchForm.querySelector(
+            'input[name="keyword"]'
+        );
+
+        const autoChangeFields = studentSearchForm.querySelectorAll(
+            'select[name="department_id"], select[name="status"]'
+        );
+
+        const dateFields = studentSearchForm.querySelectorAll(
+            'input[name="start_date"], input[name="end_date"]'
+        );
+
+        let keywordTimer = null;
+        let dateTimer = null;
+
+        function submitDateFilterWhenComplete() {
+
+            const startDate = studentSearchForm.querySelector(
+                'input[name="start_date"]'
+            );
+
+            const endDate = studentSearchForm.querySelector(
+                'input[name="end_date"]'
+            );
+
+            if (!startDate || !endDate ||
+                !startDate.value || !endDate.value) {
+                return;
+            }
+
+            window.clearTimeout(dateTimer);
+            window.clearTimeout(keywordTimer);
+
+            dateTimer = window.setTimeout(function () {
+                studentSearchForm.requestSubmit();
+            }, 0);
+        }
+
+        dateFields.forEach(function (field) {
+            field.addEventListener('change', submitDateFilterWhenComplete);
+        });
+
+        if (keywordInput) {
+
+            keywordInput.addEventListener('input', function () {
+
+                window.clearTimeout(keywordTimer);
+
+                keywordTimer = window.setTimeout(function () {
+                    studentSearchForm.requestSubmit();
+                }, 450);
+
+            });
+
+            keywordInput.addEventListener('keydown', function (event) {
+
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    window.clearTimeout(keywordTimer);
+                    studentSearchForm.requestSubmit();
+                }
+
+            });
+
+        }
+
+        autoChangeFields.forEach(function (field) {
+
+            field.addEventListener('change', function () {
+                window.clearTimeout(keywordTimer);
+                studentSearchForm.requestSubmit();
+            });
+
+        });
+
+    }
+
+    /* =========================================
+       Popup
+    ========================================= */
     const detailBackdrop = document.getElementById('detailBackdrop');
     const deleteBackdrop = document.getElementById('deleteBackdrop');
 
@@ -2513,17 +2498,19 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function closeModal(element) {
+
         element.classList.remove('show');
         element.setAttribute('aria-hidden', 'true');
 
         if (!document.querySelector('.student-modal-backdrop.show')) {
             document.body.style.overflow = '';
         }
+
     }
 
-    /* ---------------------------------------------
-       คลิกชื่อเพื่อดูรายละเอียด
-    --------------------------------------------- */
+    /* =========================================
+       ดูรายละเอียดนักศึกษา
+    ========================================= */
     document.querySelectorAll('.js-student-detail').forEach(function (link) {
 
         link.addEventListener('click', function (event) {
@@ -2540,10 +2527,13 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             function setText(id, value) {
+
                 const el = document.getElementById(id);
+
                 if (el) {
                     el.textContent = value || '-';
                 }
+
             }
 
             setText('detailName', data.fullname);
@@ -2559,7 +2549,6 @@ document.addEventListener('DOMContentLoaded', function () {
             setText('detailMentor', data.mentor_name);
 
             const statusContainer = document.getElementById('detailStatus');
-
             const badge = document.createElement('span');
 
             badge.className = 'status-badge ' +
@@ -2581,9 +2570,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     });
 
-    /* ---------------------------------------------
-       Popup ยืนยันลบ
-    --------------------------------------------- */
+    /* =========================================
+       ยืนยันลบ
+    ========================================= */
     document.querySelectorAll('.js-delete-student').forEach(function (button) {
 
         button.addEventListener('click', function () {
@@ -2600,9 +2589,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     });
 
-    /* ---------------------------------------------
-       ปุ่มปิด Popup
-    --------------------------------------------- */
+    /* =========================================
+       ปิด Popup
+    ========================================= */
     document.querySelectorAll('[data-close]').forEach(function (button) {
 
         button.addEventListener('click', function () {
@@ -2617,7 +2606,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
     });
 
-    /* คลิกพื้นหลังเพื่อปิด */
     [detailBackdrop, deleteBackdrop].forEach(function (backdrop) {
 
         backdrop.addEventListener('click', function (event) {
@@ -2630,7 +2618,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
     });
 
-    /* กด Escape เพื่อปิด */
     document.addEventListener('keydown', function (event) {
 
         if (event.key === 'Escape') {
@@ -2640,9 +2627,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     });
 
-    /* ---------------------------------------------
-       เมนู Sidebar บนมือถือ
-    --------------------------------------------- */
+    /* =========================================
+       เมนู Sidebar มือถือ
+    ========================================= */
     const sidebar = document.querySelector('.sidebar');
     const menuButton = document.querySelector('.mobile-menu-btn');
     const overlay = document.querySelector('.sidebar-overlay');

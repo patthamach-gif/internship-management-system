@@ -49,13 +49,13 @@ function thaiDateTime($date): string
     return date('d/m/', $timestamp) . (date('Y', $timestamp) + 543) . date(' H:i', $timestamp);
 }
 
-function redirectSettings(string $message = '', string $type = 'success'): void
+function redirectSettings(string $message = '', string $type = 'success', string $tab = ''): void
 {
     if ($message !== '') {
         $_SESSION['settings_flash'] = ['type' => $type, 'text' => $message];
     }
 
-    header('Location: settings.php');
+    header('Location: settings.php' . ($tab !== '' ? '?tab=' . urlencode($tab) : ''));
     exit;
 }
 
@@ -120,6 +120,199 @@ try {
 }
 
 $departmentIds = array_map('intval', array_column($departments, 'department_id'));
+
+/* =====================================================
+   ตำแหน่งที่ทำงาน (ตาราง system_settings)
+   - ไม่เพิ่มตาราง/คอลัมน์ใหม่ ใช้คอลัมน์พิกัดที่มีอยู่แล้ว
+   - ตรวจหาชื่อคอลัมน์อัตโนมัติ (latitude / longitude / radius / ชื่อสถานที่)
+===================================================== */
+$activeTab = (($_GET['tab'] ?? '') === 'location') ? 'location' : 'users';
+
+function pickColumn(array $columns, array $candidates, string $pattern = '', array $exclude = []): ?string
+{
+    $map = [];
+    foreach ($columns as $c) {
+        $map[strtolower((string)$c)] = $c;
+    }
+
+    foreach ($candidates as $cand) {
+        if (isset($map[$cand]) && !in_array($map[$cand], $exclude, true)) {
+            return $map[$cand];
+        }
+    }
+
+    if ($pattern !== '') {
+        foreach ($columns as $c) {
+            if (!in_array($c, $exclude, true) && preg_match($pattern, (string)$c)) {
+                return $c;
+            }
+        }
+    }
+
+    return null;
+}
+
+function formatCoord($value): string
+{
+    if ($value === null || $value === '' || !is_numeric($value)) {
+        return '';
+    }
+
+    $text = number_format((float)$value, 8, '.', '');
+    return rtrim(rtrim($text, '0'), '.');
+}
+
+$loc = ['lat' => null, 'lng' => null, 'radius' => null, 'name' => null, 'pk' => null];
+$locColumns = [];
+$locRow = null;
+$locError = '';
+$locErrors = [];
+
+try {
+    $locColumns = $pdo->query("SHOW COLUMNS FROM system_settings")->fetchAll(PDO::FETCH_COLUMN);
+
+    $loc['lat'] = pickColumn(
+        $locColumns,
+        ['latitude', 'work_latitude', 'office_latitude', 'workplace_latitude', 'work_lat', 'office_lat', 'lat'],
+        '/(^|_)lat(itude)?($|_)/i'
+    );
+    $loc['lng'] = pickColumn(
+        $locColumns,
+        ['longitude', 'work_longitude', 'office_longitude', 'workplace_longitude', 'work_lng', 'office_lng', 'lng', 'lon', 'long'],
+        '/(^|_)(lng|lon|long|longitude)($|_)/i',
+        [$loc['lat']]
+    );
+    $loc['radius'] = pickColumn(
+        $locColumns,
+        ['radius', 'allowed_radius', 'work_radius', 'gps_radius', 'checkin_radius', 'radius_meter', 'radius_meters'],
+        '/radius/i',
+        [$loc['lat'], $loc['lng']]
+    );
+    $loc['name'] = pickColumn(
+        $locColumns,
+        ['location_name', 'work_location_name', 'workplace_name', 'office_name', 'place_name', 'work_location', 'workplace'],
+        '/(location|place|office|workplace).*name|name.*(location|place)/i',
+        [$loc['lat'], $loc['lng'], $loc['radius']]
+    );
+
+    $pkRows = $pdo->query("SHOW KEYS FROM system_settings WHERE Key_name = 'PRIMARY'")->fetchAll();
+    if (count($pkRows) === 1) {
+        $loc['pk'] = $pkRows[0]['Column_name'];
+    }
+
+    $locRow = $pdo->query("SELECT * FROM system_settings LIMIT 1")->fetch() ?: null;
+} catch (PDOException $e) {
+    error_log($e->getMessage());
+    $locError = 'ไม่สามารถอ่านตาราง system_settings ได้';
+}
+
+$locReady = $locError === '' && $loc['lat'] !== null && $loc['lng'] !== null;
+
+$locForm = ['name' => '', 'lat' => '', 'lng' => '', 'radius' => ''];
+
+if ($locReady && $locRow) {
+    $locForm['lat'] = formatCoord($locRow[$loc['lat']] ?? '');
+    $locForm['lng'] = formatCoord($locRow[$loc['lng']] ?? '');
+
+    if ($loc['radius'] !== null) {
+        $locForm['radius'] = (string)($locRow[$loc['radius']] ?? '');
+    }
+
+    if ($loc['name'] !== null) {
+        $locForm['name'] = (string)($locRow[$loc['name']] ?? '');
+    }
+}
+
+if (
+    $locReady
+    && $_SERVER['REQUEST_METHOD'] === 'POST'
+    && ($_POST['form_action'] ?? '') === 'save_location'
+) {
+    if (!hash_equals($csrf, (string)($_POST['csrf_token'] ?? ''))) {
+        redirectSettings('คำขอไม่ถูกต้อง กรุณาลองใหม่', 'error', 'location');
+    }
+
+    $activeTab = 'location';
+
+    $locForm = [
+        'name'   => trim((string)($_POST['loc_name'] ?? '')),
+        'lat'    => trim((string)($_POST['loc_lat'] ?? '')),
+        'lng'    => trim((string)($_POST['loc_lng'] ?? '')),
+        'radius' => trim((string)($_POST['loc_radius'] ?? '')),
+    ];
+
+    if ($locForm['lat'] === '' || !is_numeric($locForm['lat']) || (float)$locForm['lat'] < -90 || (float)$locForm['lat'] > 90) {
+        $locErrors[] = 'ละติจูดต้องเป็นตัวเลขระหว่าง -90 ถึง 90';
+    }
+
+    if ($locForm['lng'] === '' || !is_numeric($locForm['lng']) || (float)$locForm['lng'] < -180 || (float)$locForm['lng'] > 180) {
+        $locErrors[] = 'ลองจิจูดต้องเป็นตัวเลขระหว่าง -180 ถึง 180';
+    }
+
+    if ($loc['radius'] !== null) {
+        if (!ctype_digit($locForm['radius']) || (int)$locForm['radius'] < 10 || (int)$locForm['radius'] > 10000) {
+            $locErrors[] = 'รัศมีต้องเป็นจำนวนเต็ม 10 - 10,000 เมตร';
+        }
+    }
+
+    if ($loc['name'] !== null && mb_strlen($locForm['name'], 'UTF-8') > 150) {
+        $locErrors[] = 'ชื่อสถานที่ต้องไม่เกิน 150 ตัวอักษร';
+    }
+
+    if (!$locErrors) {
+        $cols = [$loc['lat'] => number_format((float)$locForm['lat'], 7, '.', ''),
+                 $loc['lng'] => number_format((float)$locForm['lng'], 7, '.', '')];
+
+        if ($loc['radius'] !== null) {
+            $cols[$loc['radius']] = (int)$locForm['radius'];
+        }
+
+        if ($loc['name'] !== null) {
+            $cols[$loc['name']] = $locForm['name'];
+        }
+
+        try {
+            $params = [];
+            $i = 0;
+
+            if ($locRow) {
+                $sets = [];
+                foreach ($cols as $col => $val) {
+                    $sets[] = "`$col` = :v$i";
+                    $params["v$i"] = $val;
+                    $i++;
+                }
+
+                $sql = 'UPDATE system_settings SET ' . implode(', ', $sets);
+
+                if ($loc['pk'] !== null) {
+                    $sql .= " WHERE `{$loc['pk']}` = :pk";
+                    $params['pk'] = $locRow[$loc['pk']];
+                } else {
+                    $sql .= ' LIMIT 1';
+                }
+            } else {
+                $names = [];
+                $marks = [];
+                foreach ($cols as $col => $val) {
+                    $names[] = "`$col`";
+                    $marks[] = ":v$i";
+                    $params["v$i"] = $val;
+                    $i++;
+                }
+
+                $sql = 'INSERT INTO system_settings (' . implode(', ', $names) . ') VALUES (' . implode(', ', $marks) . ')';
+            }
+
+            $pdo->prepare($sql)->execute($params);
+
+            redirectSettings('บันทึกตำแหน่งที่ทำงานเรียบร้อยแล้ว', 'success', 'location');
+        } catch (PDOException $e) {
+            error_log($e->getMessage());
+            $locErrors[] = 'ไม่สามารถบันทึกตำแหน่งที่ทำงานได้ กรุณาลองใหม่';
+        }
+    }
+}
 
 /* =====================================================
    สถานะฟอร์ม popup
@@ -472,6 +665,8 @@ $showTo = min($page * $perPage, $totalRows);
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 
 <style>
 /* พื้นหลังเดียวกับหน้าอื่น */
@@ -735,7 +930,10 @@ body { background: #f7f8fa; }
 .usr-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 18px; }
 .usr-head-left { display: flex; align-items: center; gap: 14px; }
 .usr-head-icon {
-    width: 44px; height: 44px; border-radius: 12px; background: var(--ac); color: #fff;
+    width: 44px; height: 44px; border-radius: 12px;
+    background: linear-gradient(100deg, #2d83bf 0%, #2478b5 100%);
+    color: #fff; border: 1px solid rgba(255,255,255,.18);
+    box-shadow: 0 4px 12px rgba(20, 105, 165, .22);
     display: flex; align-items: center; justify-content: center; font-size: 18px;
 }
 .usr-head h2 { margin: 0; font-size: 18px; font-weight: 600; color: var(--ink); line-height: 1.4; }
@@ -766,12 +964,7 @@ body { background: #f7f8fa; }
 .usr-muted { color: var(--ink-3); }
 .usr-empty { padding: 40px 16px !important; text-align: center; color: var(--ink-3) !important; }
 
-.usr-user { display: flex; align-items: center; gap: 12px; }
-.usr-avatar {
-    width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; background: var(--ac); color: #fff;
-    display: flex; align-items: center; justify-content: center; font-size: 14px;
-    box-shadow: 0 0 0 3px #e8eefc;
-}
+.usr-user { display: flex; align-items: center; }
 .usr-user strong { display: block; color: #1e2a55; font-weight: 600; line-height: 1.35; }
 .usr-user small { display: block; color: var(--ink-3); font-size: 12px; line-height: 1.3; }
 
@@ -800,6 +993,56 @@ body { background: #f7f8fa; }
     .usr-search, .usr-search input { width: 100%; }
     .usr-head-right { width: 100%; }
 }
+/* ===== แท็บ ===== */
+.set-tabs {
+    display: flex; gap: 6px; margin-bottom: 20px; padding: 5px;
+    background: #fff; border: 1px solid var(--line); border-radius: 12px;
+    width: fit-content; max-width: 100%; overflow-x: auto;
+}
+.set-tab {
+    display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px;
+    border: 0; border-radius: 9px; background: transparent; color: var(--ink-2);
+    font-family: 'Prompt', sans-serif; font-size: 14px; font-weight: 500;
+    cursor: pointer; white-space: nowrap; transition: .15s;
+}
+.set-tab:hover { background: var(--bg); }
+.set-tab.active { background: var(--ac); color: #fff; }
+.set-tabpanel[hidden] { display: none; }
+
+/* ===== ตำแหน่งที่ทำงาน ===== */
+.loc-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: stretch; }
+.loc-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.loc-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.loc-tools .set-btn { height: 36px; padding: 0 14px; font-size: 13px; }
+.loc-fields { align-content: start; }
+.loc-fields .field { min-width: 0; }
+.loc-fields input { width: 100%; min-width: 0; box-sizing: border-box; }
+.loc-map-wrap { min-width: 0; display: flex; flex-direction: column; }
+#locMap { flex: 1 1 auto; width: 100%; min-height: 400px; height: auto; border: 1px solid var(--line); border-radius: 12px; background: #eef1f6; z-index: 0; }
+.loc-map-note { display: block; margin-top: 8px; color: var(--ink-3); font-size: 12.5px; }
+.loc-actions { display: flex; justify-content: flex-end; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line-2); }
+.loc-actions .set-btn { min-width: 130px; }
+@media (max-width: 850px) {
+    .loc-layout { grid-template-columns: 1fr; }
+    #locMap { min-height: 320px; }
+}
+@media (max-width: 600px) {
+    .loc-fields { grid-template-columns: 1fr; }
+    .set-tabs { width: 100%; }
+    .set-tab { flex: 1; justify-content: center; padding: 0 10px; }
+}
+
+/* ===== สีแท็บตั้งค่าให้ตรงกับเมนูที่เลือกด้านซ้าย ===== */
+.set-tab.active {
+    background: linear-gradient(100deg, #2d83bf 0%, #2478b5 100%) !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(20, 105, 165, .22) !important;
+}
+.set-tab.active:hover {
+    background: linear-gradient(100deg, #2d83bf 0%, #2478b5 100%) !important;
+    color: #ffffff !important;
+}
+
 </style>
 </head>
 
@@ -817,7 +1060,7 @@ body { background: #f7f8fa; }
 
                 <div class="dashboard-heading">
                     <h1>ตั้งค่าระบบ</h1>
-                    <p>จัดการบัญชีเจ้าหน้าที่และพี่เลี้ยงประจำแต่ละแผนก</p>
+                    <p>จัดการบัญชีผู้ใช้งานและตำแหน่งที่ทำงานสำหรับตรวจสอบ GPS</p>
                 </div>
 
                 <div class="dashboard-user">
@@ -838,6 +1081,17 @@ body { background: #f7f8fa; }
                     <?= h($flash['text']) ?>
                 </div>
             <?php endif; ?>
+
+            <nav class="set-tabs" role="tablist">
+                <button type="button" class="set-tab <?= $activeTab === 'users' ? 'active' : '' ?>" data-tab="users" role="tab">
+                    <i class="fa-solid fa-users"></i> บัญชีผู้ใช้งาน
+                </button>
+                <button type="button" class="set-tab <?= $activeTab === 'location' ? 'active' : '' ?>" data-tab="location" role="tab">
+                    <i class="fa-solid fa-location-dot"></i> ตำแหน่งที่ทำงาน
+                </button>
+            </nav>
+
+            <div class="set-tabpanel" id="tab-users" <?= $activeTab === 'users' ? '' : 'hidden' ?>>
 
             <?php if (!$schemaReady): ?>
 
@@ -928,7 +1182,6 @@ body { background: #f7f8fa; }
 
                                     <td>
                                         <div class="usr-user">
-                                            <span class="usr-avatar"><i class="fa-solid fa-user"></i></span>
                                             <div>
                                                 <strong><?= h($row['username']) ?></strong>
                                                 <?php if ($isSelf): ?>
@@ -1018,6 +1271,114 @@ body { background: #f7f8fa; }
             </section>
 
             <?php endif; ?>
+
+            </div><!-- /#tab-users -->
+
+            <!-- ตำแหน่งที่ทำงาน -->
+            <div class="set-tabpanel" id="tab-location" <?= $activeTab === 'location' ? '' : 'hidden' ?>>
+
+                <section class="dashboard-section">
+
+                    <div class="usr-head">
+                        <div class="usr-head-left">
+                            <div class="usr-head-icon"><i class="fa-solid fa-location-dot"></i></div>
+                            <div>
+                                <h2>ตำแหน่งที่ทำงาน</h2>
+                                <p>พิกัดศูนย์ฯ ที่ใช้ตรวจสอบระยะเมื่อนักศึกษาลงเวลาเข้า-ออกงานด้วย GPS</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <?php if ($locError !== ''): ?>
+
+                        <div class="set-alert"><?= h($locError) ?></div>
+
+                    <?php elseif (!$locReady): ?>
+
+                        <div class="set-alert">
+                            ไม่พบคอลัมน์ละติจูด/ลองจิจูดในตาราง <code>system_settings</code><br>
+                            คอลัมน์ที่พบ: <code><?= h(implode(', ', $locColumns)) ?></code>
+                        </div>
+
+                    <?php else: ?>
+
+                        <?php if ($locErrors): ?>
+                            <div class="set-alert">
+                                <?php foreach ($locErrors as $error): ?>
+                                    <div>• <?= h($error) ?></div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
+
+                        <form method="POST" action="settings.php?tab=location" autocomplete="off" id="locForm">
+
+                            <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+                            <input type="hidden" name="form_action" value="save_location">
+
+                            <div class="loc-layout">
+
+                                <div class="set-form-grid loc-fields">
+
+                                    <?php if ($loc['name'] !== null): ?>
+                                        <div class="field full">
+                                            <label for="locName">ชื่อสถานที่ / ตำแหน่งที่ทำงาน</label>
+                                            <input type="text" id="locName" name="loc_name" maxlength="150"
+                                                   value="<?= h($locForm['name']) ?>" placeholder="เช่น ศูนย์พิสูจน์หลักฐาน 3">
+                                        </div>
+                                    <?php endif; ?>
+
+                                    <div class="field">
+                                        <label for="locLat">ละติจูด (Latitude) <span class="required">*</span></label>
+                                        <input type="text" id="locLat" name="loc_lat" inputmode="decimal"
+                                               value="<?= h($locForm['lat']) ?>" placeholder="เช่น 13.7563" required>
+                                    </div>
+
+                                    <div class="field">
+                                        <label for="locLng">ลองจิจูด (Longitude) <span class="required">*</span></label>
+                                        <input type="text" id="locLng" name="loc_lng" inputmode="decimal"
+                                               value="<?= h($locForm['lng']) ?>" placeholder="เช่น 100.5018" required>
+                                    </div>
+
+                                    <?php if ($loc['radius'] !== null): ?>
+                                        <div class="field full">
+                                            <label for="locRadius">รัศมีที่อนุญาตให้ลงเวลา (เมตร) <span class="required">*</span></label>
+                                            <input type="text" id="locRadius" name="loc_radius" inputmode="numeric"
+                                                   value="<?= h($locForm['radius']) ?>" placeholder="เช่น 200" required>
+                                            <small class="field-hint">นักศึกษาต้องอยู่ในรัศมีนี้จึงจะลงเวลาได้</small>
+                                        </div>
+                                    <?php endif; ?>
+
+                                    <div class="loc-tools">
+                                        <button type="button" class="set-btn set-btn-outline" id="locUseMe">
+                                            <i class="fa-solid fa-crosshairs"></i> ใช้ตำแหน่งปัจจุบันของฉัน
+                                        </button>
+                                        <a class="set-btn set-btn-outline" id="locOpenMaps" href="#" target="_blank" rel="noopener">
+                                            <i class="fa-solid fa-map"></i> เปิดใน Google Maps
+                                        </a>
+                                    </div>
+
+                                </div>
+
+                                <div class="loc-map-wrap">
+                                    <div id="locMap"></div>
+                                    <small class="loc-map-note" id="locMapNote">คลิกบนแผนที่หรือลากหมุดเพื่อเลือกตำแหน่ง</small>
+                                </div>
+
+                            </div>
+
+                            <div class="loc-actions">
+                                <button type="submit" class="set-btn set-btn-primary">
+                                    <i class="fa-solid fa-floppy-disk"></i> บันทึกตำแหน่ง
+                                </button>
+                            </div>
+
+                        </form>
+
+                    <?php endif; ?>
+
+                </section>
+
+            </div><!-- /#tab-location -->
 
         </div>
 
@@ -1360,6 +1721,138 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 
 <?php endif; ?>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    /* ---------- แท็บ ---------- */
+    const tabs = document.querySelectorAll('.set-tab');
+    const panels = { users: document.getElementById('tab-users'), location: document.getElementById('tab-location') };
+
+    function showTab(name) {
+        tabs.forEach(function (t) { t.classList.toggle('active', t.dataset.tab === name); });
+        Object.keys(panels).forEach(function (k) { panels[k].hidden = (k !== name); });
+
+        const url = new URL(window.location.href);
+        if (name === 'location') { url.searchParams.set('tab', 'location'); } else { url.searchParams.delete('tab'); }
+        history.replaceState(null, '', url);
+
+        if (name === 'location' && window.refreshLocMap) { window.refreshLocMap(); }
+    }
+
+    tabs.forEach(function (t) {
+        t.addEventListener('click', function () { showTab(this.dataset.tab); });
+    });
+
+    /* ---------- แผนที่ตำแหน่งที่ทำงาน ---------- */
+    const latIn = document.getElementById('locLat');
+    const lngIn = document.getElementById('locLng');
+    const radIn = document.getElementById('locRadius');
+    const mapEl = document.getElementById('locMap');
+    if (!latIn || !lngIn || !mapEl) { return; }
+
+    const openMaps = document.getElementById('locOpenMaps');
+    const note = document.getElementById('locMapNote');
+    let map = null, marker = null, circle = null;
+
+    function readPoint() {
+        const lat = parseFloat(latIn.value.replace(',', '.'));
+        const lng = parseFloat(lngIn.value.replace(',', '.'));
+        if (isNaN(lat) || isNaN(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) { return null; }
+        return [lat, lng];
+    }
+
+    function radiusMeters() {
+        const r = radIn ? parseInt(radIn.value, 10) : 0;
+        return isNaN(r) || r <= 0 ? 0 : r;
+    }
+
+    function updateLink() {
+        const p = readPoint();
+        openMaps.href = p ? 'https://www.google.com/maps?q=' + p[0] + ',' + p[1] : '#';
+        openMaps.style.opacity = p ? '' : '.5';
+        openMaps.style.pointerEvents = p ? '' : 'none';
+    }
+
+    function drawFromInputs(recenter) {
+        updateLink();
+        if (!map) { return; }
+
+        const p = readPoint();
+        if (!p) {
+            if (marker) { map.removeLayer(marker); marker = null; }
+            if (circle) { map.removeLayer(circle); circle = null; }
+            return;
+        }
+
+        if (!marker) {
+            marker = L.marker(p, { draggable: true }).addTo(map);
+            marker.on('dragend', function () {
+                const ll = marker.getLatLng();
+                setPoint(ll.lat, ll.lng, false);
+            });
+        } else {
+            marker.setLatLng(p);
+        }
+
+        const r = radiusMeters();
+        if (r > 0) {
+            if (!circle) {
+                circle = L.circle(p, { radius: r, color: '#3b5bdb', weight: 2, fillOpacity: .12 }).addTo(map);
+            } else {
+                circle.setLatLng(p); circle.setRadius(r);
+            }
+        } else if (circle) {
+            map.removeLayer(circle); circle = null;
+        }
+
+        if (recenter) { map.setView(p, Math.max(map.getZoom(), 16)); }
+    }
+
+    function setPoint(lat, lng, recenter) {
+        latIn.value = lat.toFixed(7).replace(/0+$/, '').replace(/\.$/, '');
+        lngIn.value = lng.toFixed(7).replace(/0+$/, '').replace(/\.$/, '');
+        drawFromInputs(recenter);
+    }
+
+    if (window.L) {
+        const start = readPoint();
+        map = L.map(mapEl).setView(start || [15.87, 100.99], start ? 16 : 6);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap'
+        }).addTo(map);
+
+        map.on('click', function (e) { setPoint(e.latlng.lat, e.latlng.lng, false); });
+        drawFromInputs(false);
+    } else {
+        mapEl.style.display = 'none';
+        note.textContent = 'โหลดแผนที่ไม่ได้ (ต้องเชื่อมต่ออินเทอร์เน็ต) แต่ยังกรอกพิกัดเองได้';
+        updateLink();
+    }
+
+    window.refreshLocMap = function () {
+        if (map) { setTimeout(function () { map.invalidateSize(); }, 50); }
+    };
+    window.refreshLocMap();
+
+    [latIn, lngIn, radIn].forEach(function (el) {
+        if (el) { el.addEventListener('input', function () { drawFromInputs(el !== radIn); }); }
+    });
+
+    document.getElementById('locUseMe').addEventListener('click', function () {
+        if (!navigator.geolocation) {
+            alert('เบราว์เซอร์นี้ไม่รองรับการระบุตำแหน่ง');
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(
+            function (pos) { setPoint(pos.coords.latitude, pos.coords.longitude, true); },
+            function () { alert('ไม่สามารถระบุตำแหน่งได้ กรุณาอนุญาตการเข้าถึงตำแหน่ง (ต้องเปิดผ่าน localhost หรือ HTTPS)'); },
+            { enableHighAccuracy: true, timeout: 10000 }
+        );
+    });
+});
+</script>
 
 </body>
 </html>

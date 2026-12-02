@@ -142,7 +142,7 @@ try {
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ประวัติการฝึกงาน</title>
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -170,7 +170,7 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}.history-page{--ink:#1f2
 <div class="layout">
 <?php include __DIR__ . '/sidebar.php'; ?>
 <button class="mobile-menu-button" id="mobileMenuButton" type="button" aria-label="เปิดเมนู" aria-expanded="false">☰</button>
-<main class="main"><div class="history-page">
+<main class="main"><div class="dashboard-content history-page">
 <header class="dashboard-header"><div class="dashboard-heading"><h1>ประวัติการฝึกงาน</h1><p>ตรวจสอบประวัติการบันทึกเวลา การปฏิบัติงาน และการลาของคุณ</p></div>
 <div class="dashboard-user"><div class="dashboard-user-icon"><?php if($hasProfile): ?><img src="<?= ih($profileImage) ?>" alt="รูปโปรไฟล์"><?php else: ?><?= ih(mb_substr($fullname,0,1,'UTF-8')) ?><?php endif; ?></div><div class="dashboard-user-info"><strong><?= ih($fullname) ?></strong><span>นักศึกษาฝึกงาน</span></div></div></header>
 <section class="student-card"><div class="student-info"><h2><?= ih($fullname) ?></h2><div class="student-meta"><div class="meta-item"><small>หน่วยงาน</small><strong><?= ih($student['department_name'] ?: '—') ?></strong></div><div class="meta-item"><small>สาขา</small><strong><?= ih($student['major'] ?: '—') ?></strong></div><div class="meta-item"><small>สถานศึกษา</small><strong><?= ih($student['institution'] ?: '—') ?></strong></div><?php if(!empty($student['start_date']) || !empty($student['end_date'])): ?><div class="meta-item"><small>ระยะเวลาฝึกงาน</small><strong><?= ih(ihDate($student['start_date'])) ?> – <?= ih(ihDate($student['end_date'])) ?></strong></div><?php endif; ?></div></div><span class="student-status"><?= ih($student['status'] ?: 'ไม่ระบุสถานะ') ?></span></section>

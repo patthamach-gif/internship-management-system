@@ -25,8 +25,6 @@ $staffDeptId = 0;
 $staffDeptName = '';
 $isStaff = ($_SESSION['role'] ?? '') === 'Staff';
 $stats = [];
-$recentAttendance = [];
-$recentLeaves = [];
 $chartTrend = ['labels' => [], 'values' => []];
 $leaveStatusCounts = [];
 $chartGroup = ['labels' => [], 'values' => []];
@@ -279,34 +277,7 @@ try {
             $notices[] = ['type' => 'info', 'text' => $progress['remaining'] === 0 ? 'วันนี้เป็นวันสุดท้ายของการฝึกงาน' : 'เหลืออีก ' . $progress['remaining'] . ' วัน จะสิ้นสุดการฝึกงาน', 'link' => '', 'label' => ''];
         }
 
-        // ประวัติลงเวลาล่าสุด 5 รายการ
-        $stmt = $pdo->prepare("
-            SELECT
-                attendance_date,
-                check_in_time,
-                check_out_time
-            FROM attendance
-            WHERE student_id = :student_id
-            ORDER BY attendance_date DESC, attendance_id DESC
-            LIMIT 5
-        ");
-        $stmt->execute(['student_id' => $studentId]);
-        $recentAttendance = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        // ประวัติการลาล่าสุด 5 รายการ
-        $stmt = $pdo->prepare("
-            SELECT
-                leave_date,
-                leave_type,
-                reason,
-                leave_status
-            FROM leave_records
-            WHERE student_id = :student_id
-            ORDER BY leave_date DESC, leave_id DESC
-            LIMIT 5
-        ");
-        $stmt->execute(['student_id' => $studentId]);
-        $recentLeaves = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     } else {
 
@@ -567,7 +538,7 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>แดชบอร์ด</title>
-    <link rel="stylesheet" href="style.css?v=23">
+    <link rel="stylesheet" href="style.css?v=25">
 
     <style>
         /* พื้นหลังเดียวกับหน้าอื่น */
@@ -1128,121 +1099,6 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
                         <?php endif; ?>
 
                     </section>
-
-                </div>
-
-                <!-- ตารางรายการล่าสุดสองฝั่ง -->
-                <div class="admin-dashboard-tables">
-
-                <!-- ประวัติลงเวลาล่าสุด -->
-                <section class="dashboard-section">
-
-                    <div class="section-header">
-
-                        <div>
-                            <h2>ลงเวลาปฏิบัติงานล่าสุด</h2>
-                            <p>5 รายการล่าสุด</p>
-                        </div>
-
-                    </div>
-
-                    <div class="table-responsive">
-                        <table class="dashboard-table">
-
-                            <thead>
-                                <tr>
-                                    <th>วันที่</th>
-                                    <th>เวลาเข้า</th>
-                                    <th>เวลาออก</th>
-                                </tr>
-                            </thead>
-
-                            <tbody>
-
-                                <?php if (empty($recentAttendance)): ?>
-
-                                    <tr>
-                                        <td colspan="3" class="table-empty">
-                                            ยังไม่มีข้อมูลการลงเวลา
-                                        </td>
-                                    </tr>
-
-                                <?php else: ?>
-
-                                    <?php foreach ($recentAttendance as $row): ?>
-
-                                        <tr>
-                                            <td><?= h(thaiDate($row['attendance_date'])) ?></td>
-                                            <td><?= h(displayTime($row['check_in_time'])) ?></td>
-                                            <td><?= empty($row['check_out_time']) ? '<span class="muted">ยังไม่ออก</span>' : h(displayTime($row['check_out_time'])) ?></td>
-                                        </tr>
-
-                                    <?php endforeach; ?>
-
-                                <?php endif; ?>
-
-                            </tbody>
-
-                        </table>
-                    </div>
-
-                </section>
-
-                <!-- ประวัติการลาล่าสุด -->
-                <section class="dashboard-section">
-
-                    <div class="section-header">
-
-                        <div>
-                            <h2>การลาล่าสุด</h2>
-                            <p>5 รายการล่าสุด</p>
-                        </div>
-
-                    </div>
-
-                    <div class="table-responsive">
-                        <table class="dashboard-table">
-
-                            <thead>
-                                <tr>
-                                    <th>วันที่ลา</th>
-                                    <th>ประเภทการลา</th>
-                                    <th>เหตุผล</th>
-                                    <th>สถานะ</th>
-                                </tr>
-                            </thead>
-
-                            <tbody>
-
-                                <?php if (empty($recentLeaves)): ?>
-
-                                    <tr>
-                                        <td colspan="4" class="table-empty">
-                                            ยังไม่มีข้อมูลการลา
-                                        </td>
-                                    </tr>
-
-                                <?php else: ?>
-
-                                    <?php foreach ($recentLeaves as $row): ?>
-
-                                        <tr>
-                                            <td><?= h(thaiDate($row['leave_date'])) ?></td>
-                                            <td><?= h($row['leave_type']) ?></td>
-                                            <td class="cell-clip" title="<?= h($row['reason'] ?: '') ?>"><?= h($row['reason'] ?: '-') ?></td>
-                                            <td><span class="tag <?= $row['leave_status'] === 'อนุมัติ' ? 'ok' : ($row['leave_status'] === 'ไม่อนุมัติ' ? 'no' : 'warn') ?>"><?= h($row['leave_status']) ?></span></td>
-                                        </tr>
-
-                                    <?php endforeach; ?>
-
-                                <?php endif; ?>
-
-                            </tbody>
-
-                        </table>
-                    </div>
-
-                </section>
 
                 </div>
 

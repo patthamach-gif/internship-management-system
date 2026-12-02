@@ -260,7 +260,7 @@ if ($role === 'Student') {
     if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) {
         [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
     }
-    if (!in_array($statusFilter, ['ontime', 'late', 'leave', 'none'], true)) {
+    if (!in_array($statusFilter, ['ontime', 'late', 'none'], true)) {
         $statusFilter = '';
     }
 
@@ -285,8 +285,7 @@ if ($role === 'Student') {
     $statusConditions = [
         'ontime'  => "(a.check_in_time IS NOT NULL AND TIME_FORMAT(a.check_in_time, '%H:%i') <= :ws)",
         'late'    => "(a.check_in_time IS NOT NULL AND TIME_FORMAT(a.check_in_time, '%H:%i') > :ws)",
-        'leave'   => "(a.check_in_time IS NULL AND a.leave_type IS NOT NULL)",
-        'none'    => "(a.check_in_time IS NULL AND a.leave_type IS NULL)"
+        'none'    => "(a.check_in_time IS NULL)"
     ];
     if ($statusFilter !== '') {
         $where[] = $statusConditions[$statusFilter];
@@ -296,34 +295,11 @@ if ($role === 'Student') {
     }
 
     $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
-    // รวมวันที่ลงเวลา กับวันที่ลา (เฉพาะวันที่ไม่มีรายการลงเวลา) เป็นชุดข้อมูลเดียว
-    $fromSql = "FROM (
-                    SELECT a0.attendance_id, a0.student_id, a0.attendance_date,
-                           a0.check_in_time, a0.check_out_time,
-                           a0.check_in_latitude, a0.check_in_longitude,
-                           a0.check_out_latitude, a0.check_out_longitude,
-                           a0.check_out_note, a0.edit_note, a0.edited_at,
-                           (SELECT l0.leave_type FROM leave_records l0
-                             WHERE l0.student_id = a0.student_id AND l0.leave_date = a0.attendance_date
-                             ORDER BY l0.leave_id LIMIT 1) AS leave_type,
-                           (SELECT l0.reason FROM leave_records l0
-                             WHERE l0.student_id = a0.student_id AND l0.leave_date = a0.attendance_date
-                             ORDER BY l0.leave_id LIMIT 1) AS leave_reason
-                    FROM attendance a0
-                    UNION ALL
-                    SELECT NULL, l.student_id, l.leave_date,
-                           NULL, NULL, NULL, NULL, NULL, NULL,
-                           NULL, NULL, NULL,
-                           l.leave_type, l.reason
-                    FROM leave_records l
-                    WHERE NOT EXISTS (SELECT 1 FROM attendance a1
-                                       WHERE a1.student_id = l.student_id AND a1.attendance_date = l.leave_date)
-                      AND l.leave_id = (SELECT MIN(l2.leave_id) FROM leave_records l2
-                                         WHERE l2.student_id = l.student_id AND l2.leave_date = l.leave_date)
-                ) a
-                INNER JOIN students s ON s.student_id = a.student_id
-                INNER JOIN users u ON u.user_id = s.user_id
-                LEFT JOIN departments d ON d.department_id = s.department_id";
+    // หน้านี้แสดงเฉพาะประวัติการลงเวลา จากตาราง attendance เท่านั้น
+    $fromSql = "FROM attendance a
+                 INNER JOIN students s ON s.student_id = a.student_id
+                 INNER JOIN users u ON u.user_id = s.user_id
+                 LEFT JOIN departments d ON d.department_id = s.department_id";
 
     $filterQuery = array_filter([
         'q' => $keyword,
@@ -352,6 +328,16 @@ if ($role === 'Student') {
         ? " WHERE student_id IN (SELECT student_id FROM students WHERE department_id = " . (int)$staffDeptId . ")"
         : '';
     $activeStudents = (int)$pdo->query("SELECT COUNT(*) FROM students WHERE status = 'กำลังฝึกงาน'" . $deptStudents)->fetchColumn();
+    $checkedInTodaySql = "SELECT COUNT(DISTINCT a.student_id) FROM attendance a
+                          INNER JOIN students s ON s.student_id = a.student_id
+                          WHERE a.attendance_date = " . $pdo->quote($today) . "
+                            AND a.check_in_time IS NOT NULL
+                            AND s.status = 'กำลังฝึกงาน'";
+    if ($isStaff) {
+        $checkedInTodaySql .= " AND s.department_id = " . (int)$staffDeptId;
+    }
+    $checkedInToday = (int)$pdo->query($checkedInTodaySql)->fetchColumn();
+    $notCheckedInToday = max(0, $activeStudents - $checkedInToday);
 
     $overallStmt = $pdo->prepare(
         "SELECT SUM(CASE WHEN check_in_time IS NOT NULL THEN 1 ELSE 0 END) AS in_all,
@@ -365,21 +351,13 @@ if ($role === 'Student') {
     $overallStmt->execute(['t1' => $today, 't2' => $today, 'ws1' => $workStart, 'ws2' => $workStart]);
     $overall = $overallStmt->fetch(PDO::FETCH_ASSOC) ?: [];
 
-    $leaveStmt = $pdo->prepare(
-        "SELECT COUNT(*) AS leave_all,
-                COUNT(DISTINCT CASE WHEN leave_date = :today THEN student_id END) AS leave_today
-         FROM leave_records" . $deptScope
-    );
-    $leaveStmt->execute(['today' => $today]);
-    $leaveStats = $leaveStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
 
     $inAll = (int)($overall['in_all'] ?? 0);
     $inToday = (int)($overall['in_today'] ?? 0);
     $lateAll = (int)($overall['late_all'] ?? 0);
     $lateToday = (int)($overall['late_today'] ?? 0);
     $secondsAll = (int)($overall['seconds_all'] ?? 0);
-    $leaveAll = (int)($leaveStats['leave_all'] ?? 0);
-    $leaveToday = (int)($leaveStats['leave_today'] ?? 0);
     $hasFilter = $filterQuery !== [];
 
     // แบ่งหน้า
@@ -394,7 +372,6 @@ if ($role === 'Student') {
                 a.check_out_time, a.check_in_latitude, a.check_in_longitude,
                 a.check_out_latitude, a.check_out_longitude,
                 a.check_out_note, a.edit_note, a.edited_at,
-                a.leave_type, a.leave_reason,
                 COALESCE(NULLIF(s.fullname, ''), u.fullname) AS student_name,
                 d.department_name
          " . $fromSql . "
@@ -427,7 +404,6 @@ function att_date(?string $date): string
 function att_row_status(array $row, string $workStart = '08:30'): array
 {
     if (empty($row['check_in_time'])) {
-        if (!empty($row['leave_type'])) return ['ลา · ' . $row['leave_type'], 'leave'];
         return ['ไม่มีเวลาเข้า', 'none'];
     }
     return date('H:i', strtotime((string)$row['check_in_time'])) > $workStart
@@ -452,7 +428,7 @@ function att_row_seconds(array $row): ?int
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=25">
 <style>
 /* ===== Design tokens: โทนเดียว สีเน้นเพียงสีเดียว ===== */
 body{background:#f7f8fa}
@@ -522,7 +498,6 @@ body{background:#f7f8fa}
 .att-badge::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--idle);flex:0 0 7px}
 .att-badge.done::before{background:var(--ok)}
 .att-badge.late::before,.att-badge.pending::before{background:var(--warn)}
-.att-badge.leave::before{background:var(--info)}
 .att-badge.none::before{background:var(--idle)}
 
 /* ===== GPS (เรียบ ๆ สองบรรทัด) ===== */
@@ -698,11 +673,11 @@ body{background:#f7f8fa}
             $pageQuery = static fn(int $p): string => 'attendance.php?' . http_build_query($filterQuery + ['page' => $p]);
         ?>
         <?php if (!$isStaff): ?>
-        <section class="att-summary-grid four">
-            <div class="att-card att-stat"><div class="att-stat-label">ลงเวลาเข้าทั้งหมด</div><div class="att-stat-value green"><?= number_format($inAll) ?><span class="att-unit"> วัน</span></div></div>
-            <div class="att-card att-stat"><div class="att-stat-label">มาสายทั้งหมด</div><div class="att-stat-value amber"><?= number_format($lateAll) ?><span class="att-unit"> ครั้ง</span></div></div>
-            <div class="att-card att-stat"><div class="att-stat-label">ลาทั้งหมด</div><div class="att-stat-value blue"><?= number_format($leaveAll) ?><span class="att-unit"> วัน</span></div></div>
-            <div class="att-card att-stat"><div class="att-stat-label">เวลาฝึกงานสะสมทั้งระบบ</div><div class="att-stat-value sm"><?= att_h(att_duration($secondsAll)) ?></div></div>
+        <section class="dashboard-stats">
+            <div class="stat-card"><div class="stat-icon green"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></svg></div><div class="stat-info"><span>ลงเวลาเข้าทั้งหมด</span><strong><?= number_format($inAll) ?> <small class="stat-unit">วัน</small></strong></div></div>
+            <div class="stat-card"><div class="stat-icon orange"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></div><div class="stat-info"><span>มาสายทั้งหมด</span><strong><?= number_format($lateAll) ?> <small class="stat-unit">ครั้ง</small></strong></div></div>
+            <div class="stat-card"><div class="stat-icon blue"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><div class="stat-info"><span>ยังไม่บันทึกเวลาเข้า (วันนี้)</span><strong><?= number_format($notCheckedInToday) ?> <small class="stat-unit">คน</small></strong></div></div>
+            <div class="stat-card"><div class="stat-icon purple"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg></div><div class="stat-info"><span>เวลาฝึกงานสะสมทั้งระบบ</span><strong class="stat-text"><?= att_h(att_duration($secondsAll)) ?></strong></div></div>
         </section>
         <?php endif; ?>
 
@@ -721,7 +696,6 @@ body{background:#f7f8fa}
                         <option value="">ทุกสถานะ</option>
                         <option value="ontime" <?= $statusFilter === 'ontime' ? 'selected' : '' ?>>ตรงเวลา</option>
                         <option value="late" <?= $statusFilter === 'late' ? 'selected' : '' ?>>สาย</option>
-                        <option value="leave" <?= $statusFilter === 'leave' ? 'selected' : '' ?>>ลา</option>
                         <option value="none" <?= $statusFilter === 'none' ? 'selected' : '' ?>>ไม่มีเวลาเข้า</option>
                     </select>
                 </div>
@@ -779,7 +753,7 @@ body{background:#f7f8fa}
                                 <?php endif; ?>
                             </td>
                             <td><?= $rowSeconds === null ? '—' : att_h(att_duration($rowSeconds)) ?></td>
-                            <td><span class="att-badge <?= att_h($rowClass) ?>"><?= att_h($rowStatus) ?></span><?php if (!empty($row['leave_reason'])): ?><div class="att-sub"><?= att_h(mb_strimwidth((string)$row['leave_reason'], 0, 60, '…', 'UTF-8')) ?></div><?php endif; ?></td>
+                            <td><span class="att-badge <?= att_h($rowClass) ?>"><?= att_h($rowStatus) ?></span></td>
                             <td class="att-geo"><?= $distanceHtml ?><?= $maps ? '<div class="att-maps">แผนที่: ' . implode(' · ', $maps) . '</div>' : ($distanceHtml === '' ? '<span class="att-muted">ไม่มีพิกัด</span>' : '') ?></td>
                         </tr>
                     <?php endforeach; endif; ?>
@@ -814,6 +788,40 @@ body{background:#f7f8fa}
     }
     updateClock();
     setInterval(updateClock, 1000);
+
+    // ค้นหาอัตโนมัติสำหรับหน้า Admin/Staff
+    const filterForm = document.querySelector('.att-filter.admin');
+    if (filterForm) {
+        const keywordInput = filterForm.querySelector('input[name="q"]');
+        const autoFields = filterForm.querySelectorAll('input[type="date"], select[name="status"]');
+        let searchTimer = null;
+
+        const submitFilter = function () {
+            const pageInput = filterForm.querySelector('input[name="page"]');
+            if (pageInput) pageInput.remove();
+            if (typeof filterForm.requestSubmit === 'function') {
+                filterForm.requestSubmit();
+            } else {
+                filterForm.submit();
+            }
+        };
+
+        // พิมพ์ชื่อแล้วค้นหาเมื่อหยุดพิมพ์ 500 มิลลิวินาที
+        if (keywordInput) {
+            keywordInput.addEventListener('input', function () {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(submitFilter, 500);
+            });
+        }
+
+        // เปลี่ยนวันที่หรือสถานะแล้วค้นหาทันที
+        autoFields.forEach(function (field) {
+            field.addEventListener('change', function () {
+                clearTimeout(searchTimer);
+                submitFilter();
+            });
+        });
+    }
 
     const form = document.getElementById('attendanceForm');
     if (!form) return;

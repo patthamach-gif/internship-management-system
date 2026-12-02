@@ -383,8 +383,8 @@ $pageUrl = static function (int $p) use ($queryString): string {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ข้อมูลการลา</title>
-<link rel="stylesheet" href="style.css?v=24">
+<title>ประวัติการลา</title>
+<link rel="stylesheet" href="style.css?v=25">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -392,14 +392,9 @@ $pageUrl = static function (int $p) use ($queryString): string {
 body{background:#f7f8fa;font-family:'Prompt',sans-serif}
 .leave-page{--ink:#1f2937;--ink2:#4b5563;--muted:#8a93a3;--line:#eceef2;--blue:#3b5bdb;width:100%;max-width:1500px;margin:0 auto;color:var(--ink);font-family:'Prompt',sans-serif}
 .leave-page *{font-family:'Prompt',sans-serif;box-sizing:border-box}
-.stats-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:20px}
-.stat-card{min-width:0;min-height:88px;padding:17px 20px;display:flex;align-items:center;gap:15px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
-.stat-icon{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;border-radius:12px;font-size:21px}
-.stat-icon.total{color:#3b5bdb;background:#eef2ff}.stat-icon.pending{color:#c98216;background:#fdf3e3}.stat-icon.approved{color:#2f9e6b;background:#e9f7f0}.stat-icon.rejected{color:#c2414b;background:#fff0f0}
-.stat-label{display:block;color:var(--muted);font-size:12px}.stat-value{display:block;margin-top:2px;color:var(--ink);font-size:25px;font-weight:600;line-height:1.3}
-.panel{margin-bottom:20px;padding:22px 24px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.panel{margin-bottom:20px;padding:24px 26px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
 .panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:17px}
-.panel-heading h2{margin:0;color:var(--ink);font-size:15px;font-weight:600}.panel-heading p{margin:3px 0 0;color:var(--muted);font-size:12px}
+.panel-heading h2{margin:0;color:var(--ink);font-size:16px;font-weight:600}.panel-heading p{margin:3px 0 0;color:var(--muted);font-size:12px}
 .count-pill{padding:5px 12px;border-radius:20px;color:#3b5bdb;background:#eef2ff;font-size:14px;font-weight:500;white-space:nowrap}
 .count-pill b{font-weight:700;font-size:15px}
 .alert{padding:12px 15px;margin-bottom:17px;border-radius:10px;font-size:13px;line-height:1.65}
@@ -415,9 +410,9 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
 .btn-primary:hover{background:linear-gradient(110deg,#102b4d,#2168a8)}
 .btn-success{color:#fff;background:#16834a}.btn-danger{color:#fff;background:#c23b3b}
 .btn-light{color:#315778;background:#eaf3fc;border:1px solid #dce8f5}.btn-light:hover{background:#dcecff}
-.filter-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1fr) max-content;gap:10px;align-items:end}
+.filter-grid{display:grid;grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr)) auto;gap:12px;align-items:end;margin-bottom:22px}
 .filter-grid .form-group{min-width:0}.filter-grid .form-group label{margin-bottom:7px;white-space:nowrap}
-.filter-grid .form-control{height:42px;min-height:42px;font-size:12px}
+.filter-grid .form-control{height:42px;min-height:42px;font-size:14px;border-radius:10px;background:#fff}
 .filter-actions label{visibility:hidden}.filter-btns{display:flex;gap:8px;white-space:nowrap}.filter-btns .btn{height:43px!important;min-height:43px;margin:0!important;padding:0 22px;border:1px solid #3b5bdb;border-radius:10px;font-size:14px;line-height:1;box-sizing:border-box;box-shadow:none!important;transform:none!important;transition:background .15s}.filter-btns .btn-primary{color:#fff;background:#3b5bdb}.filter-btns .btn-primary:hover{background:#3351c4;transform:none!important;box-shadow:none!important}.filter-btns .btn-light{color:#4b5563;background:#fff;border-color:#e1e4ea}.filter-btns .btn-light:hover{background:#f7f8fa}
 .table-wrap{width:100%;overflow-x:auto}
 .pager{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-top:16px;padding-top:16px;border-top:1px solid #f2f4f7;font-size:13px;color:var(--muted)}
@@ -426,9 +421,9 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
 .pager-nav a:hover{background:#f7f8fa}
 .pager-nav .b{opacity:.45}
 .leave-page table{width:100%;min-width:850px;border-collapse:collapse}
-.leave-page th{padding:12px 14px;text-align:left;white-space:nowrap;color:var(--ink);background:#f1f4fb;font-size:12px;font-weight:600;border-bottom:2px solid #dbe2f3}
+.leave-page th{padding:13px 16px;text-align:center;white-space:nowrap;color:var(--ink);background:#f1f4fb;font-size:14px;font-weight:600;border-bottom:2px solid #dbe2f3}
 .leave-page th:first-child{border-top-left-radius:10px}.leave-page th:last-child{border-top-right-radius:10px}
-.leave-page td{padding:14px;color:var(--ink2);font-size:12px;border-bottom:1px solid #f2f4f7;vertical-align:middle}
+.leave-page td{padding:16px;color:var(--ink2);font-size:14px;border-bottom:1px solid #eceef2;vertical-align:middle}
 .leave-page tbody tr:hover{background:#fafbfc}.leave-page tbody tr:last-child td{border-bottom:0}
 .student-name{color:var(--ink);font-weight:500}
 .badge{display:inline-flex;align-items:center;padding:5px 10px;border-radius:30px;font-size:11px;font-weight:500;white-space:nowrap}
@@ -436,9 +431,10 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
 .empty-state{padding:40px 16px!important;text-align:center;color:var(--muted)!important}
 .review-open{height:34px;padding:0 16px}.review-dialog{width:min(480px,calc(100vw - 32px));padding:0;border:0;border-radius:16px;color:#1f2937;background:#fff;box-shadow:0 24px 60px rgba(16,24,40,.28)}.review-dialog::backdrop{background:rgba(15,30,50,.5);backdrop-filter:blur(2px)}.review-dialog form{padding:22px 24px 20px}.rv-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}.rv-head h3{margin:0;font-size:17px;font-weight:600;color:#172b45}.rv-head p{margin:4px 0 0;font-size:12px;color:#8a93a3}.rv-close{width:32px;height:32px;border:0;border-radius:50%;background:#f1f4f8;color:#526174;font-size:20px;line-height:1;cursor:pointer}.rv-close:hover{background:#e3eaf2}.rv-info{padding:14px 16px;margin-bottom:16px;background:#f6f9fd;border:1px solid #e3eaf2;border-radius:12px}.rv-who strong{display:block;font-size:14px;font-weight:600;color:#172b45}.rv-who span{display:block;margin-top:2px;font-size:12px;color:#6b7788}.rv-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0;padding:12px 0;border-top:1px solid #e3eaf2;border-bottom:1px solid #e3eaf2}.rv-info small{display:block;margin-bottom:3px;font-size:11px;color:#8a93a3}.rv-info b{font-size:13px;font-weight:500;color:#26364a}.rv-reason p{margin:0;max-height:110px;overflow:auto;font-size:13px;line-height:1.6;color:#26364a;white-space:pre-wrap;overflow-wrap:anywhere}.rv-note{display:block;margin-bottom:7px;font-size:12px;font-weight:500;color:#34445a}.rv-note em{font-style:normal;color:#8a93a3;font-weight:400}.review-dialog textarea{min-height:84px;resize:vertical}.rv-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.rv-actions .btn{height:40px;padding:0 20px}@media(max-width:480px){.rv-actions{flex-wrap:wrap}.rv-actions .btn{flex:1 1 100%}}
 .mobile-menu-button{display:none;position:fixed;z-index:1100;top:14px;left:14px;width:42px;height:42px;border:0;border-radius:11px;color:#fff;background:#174b7b;box-shadow:0 4px 14px rgba(16,43,77,.2);font-size:20px}
-@media(max-width:1250px){.filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.filter-actions{grid-column:1/-1}}
-@media(max-width:900px){.stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.main{margin-left:0;padding:76px 18px 25px}.mobile-menu-button{display:block}}
-@media(max-width:600px){.stats-grid{gap:10px}.stat-card{padding:14px 12px;gap:9px}.stat-icon{width:38px;height:38px;flex-basis:38px}.stat-value{font-size:22px}.panel{padding:17px 13px}.form-grid,.filter-grid{grid-template-columns:1fr}.form-group.full{grid-column:auto}.panel-heading{align-items:flex-start}}
+@media(max-width:1250px){.filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.filter-actions{grid-column:auto}}
+@media(max-width:900px){.main{margin-left:0;padding:76px 18px 25px}.mobile-menu-button{display:block}}
+@media(max-width:900px){.filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.panel{padding:18px 14px}.form-grid,.filter-grid{grid-template-columns:1fr}.form-group.full{grid-column:auto}.panel-heading{align-items:flex-start}.filter-actions{grid-column:auto}}
 /* ปุ่มค้นหา / ล้างค่า — แพทเทินเดียวกันทุกหน้า (ขนาด 96 x 42 px เท่ากัน) */
 .filter-btn{box-sizing:border-box;width:96px;min-width:96px;height:42px;min-height:42px;padding:0;margin:0;border:1px solid #3b5bdb;border-radius:10px;background:#3b5bdb;color:#fff;font-family:'Prompt',sans-serif;font-size:14px;font-weight:500;line-height:1;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer;box-shadow:none;transform:none;transition:background .15s}
 .filter-btn:hover{background:#3351c4;box-shadow:none;transform:none}
@@ -456,7 +452,7 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
 <div class="leave-page">
 <header class="dashboard-header">
     <div class="dashboard-heading">
-        <h1>การลา</h1>
+        <h1>ประวัติการลา</h1>
         <p>ระบบยื่นคำขอลาและตรวจสอบผลการพิจารณาของนักศึกษาฝึกงาน</p>
     </div>
     <div class="dashboard-user">
@@ -478,12 +474,12 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
 <div class="alert <?= ($flash['type'] ?? '') === 'success' ? 'success' : 'error' ?>" role="alert"><?= h($flash['message'] ?? '') ?></div>
 <?php endif; ?>
 
-<?php if ($role !== 'Student'): ?>
-<section class="stats-grid" aria-label="สรุปข้อมูลการลา">
-    <article class="stat-card"><div class="stat-icon total">▤</div><div><span class="stat-label">คำขอลาทั้งหมด</span><strong class="stat-value"><?= number_format((int)($stats['total'] ?? 0)) ?></strong></div></article>
-    <article class="stat-card"><div class="stat-icon pending">◷</div><div><span class="stat-label">รออนุมัติ</span><strong class="stat-value"><?= number_format((int)($stats['pending'] ?? 0)) ?></strong></div></article>
-    <article class="stat-card"><div class="stat-icon approved">✓</div><div><span class="stat-label">อนุมัติแล้ว</span><strong class="stat-value"><?= number_format((int)($stats['approved'] ?? 0)) ?></strong></div></article>
-    <article class="stat-card"><div class="stat-icon rejected">×</div><div><span class="stat-label">ไม่อนุมัติ</span><strong class="stat-value"><?= number_format((int)($stats['rejected'] ?? 0)) ?></strong></div></article>
+<?php if ($role === 'Admin'): ?>
+<section class="dashboard-stats" aria-label="สรุปข้อมูลการลา">
+    <article class="stat-card"><div class="stat-icon blue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg></div><div class="stat-info"><span>คำขอลาทั้งหมด</span><strong><?= number_format((int)($stats['total'] ?? 0)) ?> <small class="stat-unit">รายการ</small></strong></div></article>
+    <article class="stat-card"><div class="stat-icon orange"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><div class="stat-info"><span>รออนุมัติ</span><strong><?= number_format((int)($stats['pending'] ?? 0)) ?> <small class="stat-unit">รายการ</small></strong></div></article>
+    <article class="stat-card"><div class="stat-icon green"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></div><div class="stat-info"><span>อนุมัติแล้ว</span><strong><?= number_format((int)($stats['approved'] ?? 0)) ?> <small class="stat-unit">รายการ</small></strong></div></article>
+    <article class="stat-card"><div class="stat-icon red"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg></div><div class="stat-info"><span>ไม่อนุมัติ</span><strong><?= number_format((int)($stats['rejected'] ?? 0)) ?> <small class="stat-unit">รายการ</small></strong></div></article>
 </section>
 <?php endif; ?>
 
@@ -511,7 +507,10 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
 </section>
 <?php else: ?>
 <section class="panel">
-    <div class="panel-heading"><div><h2>ค้นหาและกรองคำขอลา</h2></div></div>
+    <div class="panel-heading">
+        <div><h2>ประวัติการลา</h2></div>
+        <span class="count-pill"><b><?= number_format($totalRows) ?></b> รายการ</span>
+    </div>
     <form method="get" action="leave_records.php">
         <div class="filter-grid">
             <div class="form-group"><label for="q">ค้นหานักศึกษา</label><input class="form-control" type="search" id="q" name="q" value="<?= h($search) ?>" placeholder="พิมพ์ชื่อนักศึกษา"></div>
@@ -522,15 +521,6 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
             <div class="form-group filter-actions"><label aria-hidden="true">&nbsp;</label><div class="filter-btns"><button class="filter-btn" type="submit">ค้นหา</button><a class="filter-btn filter-btn-reset" href="leave_records.php">ล้างค่า</a></div></div>
         </div>
     </form>
-</section>
-<?php endif; ?>
-
-<?php if ($role !== 'Student'): ?>
-<section class="panel">
-    <div class="panel-heading">
-        <div><h2>รายการคำขอลาของนักศึกษา</h2><p><?= $role === 'Admin' ? 'ตรวจสอบรายละเอียดและพิจารณาคำขอที่รออนุมัติ' : 'ตรวจสอบและพิจารณาคำขอลาของนักศึกษาในแผนกของคุณ' ?></p></div>
-        <span class="count-pill"><b><?= number_format($totalRows) ?></b> รายการ</span>
-    </div>
     <div class="table-wrap">
     <table>
         <thead><tr>

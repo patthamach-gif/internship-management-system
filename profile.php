@@ -83,7 +83,8 @@ $form = [
     'address' => $student['address'] ?? '',
     'start_date' => $student['start_date'] ?? '',
     'end_date' => $student['end_date'] ?? '',
-    'department_id' => $student['department_id'] ?? ''
+    'department_id' => $student['department_id'] ?? '',
+    'mentor_name' => $student['mentor_name'] ?? ''
 ];
 
 $currentImage = $student['profile_image'] ?? '';
@@ -140,7 +141,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'major' => [150, 'สาขาวิชา'],
         'institution' => [200, 'สถานศึกษา'],
         'phone' => [20, 'เบอร์โทรศัพท์'],
-        'email' => [150, 'อีเมล']
+        'email' => [150, 'อีเมล'],
+        'mentor_name' => [150, 'พี่เลี้ยง']
     ];
 
     foreach ($lengthRules as $field => $rule) {
@@ -350,6 +352,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     UPDATE students SET
                         fullname = ?,
                         department_id = ?,
+                        mentor_name = ?,
                         faculty = ?,
                         major = ?,
                         institution = ?,
@@ -365,6 +368,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([
                     $form['fullname'],
                     $departmentId,
+                    $form['mentor_name'],
                     $form['faculty'],
                     $form['major'],
                     $form['institution'],
@@ -384,6 +388,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         user_id,
                         fullname,
                         department_id,
+                        mentor_name,
                         faculty,
                         major,
                         institution,
@@ -395,7 +400,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         status,
                         profile_image
                     ) VALUES (
-                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                         'กำลังฝึกงาน', ?
                     )
                 ");
@@ -404,6 +409,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $userId,
                     $form['fullname'],
                     $departmentId,
+                    $form['mentor_name'],
                     $form['faculty'],
                     $form['major'],
                     $form['institution'],
@@ -495,6 +501,11 @@ if (isset($_GET['saved']) && $_GET['saved'] === '1') {
         $currentImage = $student['profile_image'] ?? '';
     }
 }
+
+/* ---------- ข้อมูลรูปโปรไฟล์ที่แถบหัวข้อด้านบน (เหมือนหน้าอื่น) ---------- */
+$headerImagePath    = !empty($currentImage) ? __DIR__ . '/' . ltrim((string) $currentImage, '/\\') : '';
+$hasHeaderImage     = !empty($currentImage) && is_file($headerImagePath);
+$headerImageVersion = $hasHeaderImage ? filemtime($headerImagePath) : 0;
 ?>
 
 <!DOCTYPE html>
@@ -505,7 +516,7 @@ if (isset($_GET['saved']) && $_GET['saved'] === '1') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ข้อมูลส่วนตัวนักศึกษา</title>
 
-    <link rel="stylesheet" href="style.css?v=9">
+    <link rel="stylesheet" href="style.css?v=25">
 
     <style>
         .profile-input:read-only {
@@ -684,12 +695,27 @@ if (isset($_GET['saved']) && $_GET['saved'] === '1') {
 
 <main class="main">
 
-    <div class="profile-page">
+    <div class="dashboard-content profile-page">
 
-        <div class="profile-heading">
-            <h1>ข้อมูลส่วนตัวนักศึกษา</h1>
-            <p>กรอกข้อมูลส่วนตัวและข้อมูลการฝึกงานให้ครบถ้วน</p>
-        </div>
+        <header class="dashboard-header">
+            <div class="dashboard-heading">
+                <h1>ข้อมูลส่วนตัว</h1>
+                <p>กรอกข้อมูลส่วนตัวและข้อมูลการฝึกงานให้ครบถ้วน</p>
+            </div>
+            <div class="dashboard-user">
+                <div class="dashboard-user-icon">
+                    <?php if ($hasHeaderImage): ?>
+                        <img src="<?= e($currentImage) ?>?v=<?= e($headerImageVersion) ?>" alt="รูปโปรไฟล์">
+                    <?php else: ?>
+                        <?= e(mb_substr((string) ($form['fullname'] ?: $user['fullname']), 0, 1, 'UTF-8')) ?>
+                    <?php endif; ?>
+                </div>
+                <div class="dashboard-user-info">
+                    <strong><?= e($user['fullname']) ?></strong>
+                    <span>นักศึกษาฝึกงาน</span>
+                </div>
+            </div>
+        </header>
 
         <div class="pf-toast-wrap" id="pfToastWrap" aria-live="polite">
 
@@ -919,6 +945,19 @@ if (isset($_GET['saved']) && $_GET['saved'] === '1') {
                             <?php endforeach; ?>
 
                         </select>
+                    </div>
+
+                    <div class="profile-form-group">
+                        <label>พี่เลี้ยง</label>
+
+                        <input
+                            type="text"
+                            name="mentor_name"
+                            class="profile-input"
+                            maxlength="150"
+                            placeholder="กรอกชื่อพี่เลี้ยงฝึกงาน"
+                            value="<?= e($form['mentor_name']) ?>"
+                        >
                     </div>
 
                     <div class="profile-form-group full">
