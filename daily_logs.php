@@ -4,7 +4,8 @@ declare(strict_types=1);
 /*
  * daily_logs.php — บันทึกการปฏิบัติงาน
  *  - Student : บันทึกงานรายวัน (วันละ 1 รายการ), แก้ไขได้ถ้ายัง "รอตรวจสอบ", ดูประวัติ
- *  - Admin   : ดูรายการ, กรอง, เปิดดูรายละเอียด (อ่านอย่างเดียว)
+ *  - Admin   : ดูรายการ, กรอง, แก้ไขบันทึก และใส่ความเห็นได้
+ *  - Staff   : ดูรายการและรายละเอียด (อ่านอย่างเดียว) เฉพาะนักศึกษาในแผนกตนเอง
  *
  * รูปภาพ (ไม่บังคับ): ต้องสร้างตาราง daily_log_images ก่อน (ดูไฟล์ daily_log_images.sql)
  * ถ้ายังไม่มีตาราง หน้านี้ยังใช้งานได้ตามปกติ แต่จะซ่อนส่วนแนบรูป
@@ -34,7 +35,7 @@ $role   = (string) $_SESSION['role'];
 $userId = (int) $_SESSION['user_id'];
 $today  = date('Y-m-d');
 
-// เจ้าหน้าที่ (Staff): ใช้งานเหมือนแอดมิน (ดู + ตรวจสอบบันทึก) แต่เฉพาะนักศึกษาในแผนกตนเอง
+// เจ้าหน้าที่ (Staff): ดูได้อย่างเดียว เฉพาะนักศึกษาในแผนกตนเอง (ไม่แก้ไข/ไม่ใส่ความเห็น)
 $isStaff = ($role === 'Staff');
 $staffDeptId = 0;
 if ($isStaff) {
@@ -48,6 +49,9 @@ if (empty($_SESSION['worklog_csrf'])) {
     $_SESSION['worklog_csrf'] = bin2hex(random_bytes(32));
 }
 $csrfToken = $_SESSION['worklog_csrf'];
+
+// เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่แก้ไขบันทึกและใส่ความเห็นได้
+$canManage = ($role === 'Admin' && !$isStaff);
 
 /* ---------- ข้อมูลผู้ใช้มุมขวาบน (เหมือนหน้าอื่น) ---------- */
 $headerName  = $_SESSION['fullname'] ?? $_SESSION['username'] ?? 'ผู้ใช้งาน';
@@ -408,6 +412,96 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     }
+
+    /* ----- ผู้ดูแลระบบ: แก้ไขบันทึก / ใส่ความเห็น ----- */
+    if ($canManage && in_array($action, ['admin_save', 'admin_comment'], true)) {
+        $targetId = (int) ($_POST['log_id'] ?? 0);
+        $backUrl  = 'daily_logs.php?view=' . $targetId . ($action === 'admin_save' ? '&mode=edit' : '');
+        try {
+            $st = $pdo->prepare("SELECT log_id, status FROM daily_logs WHERE log_id = :id");
+            $st->execute(['id' => $targetId]);
+            if (!$st->fetch(PDO::FETCH_ASSOC)) {
+                throw new RuntimeException('ไม่พบบันทึกการปฏิบัติงานที่ต้องการ');
+            }
+
+            if ($action === 'admin_save') {
+                $v = [
+                    'assigned_work'   => trim((string) ($_POST['assigned_work'] ?? '')),
+                    'work_details'    => trim((string) ($_POST['work_details'] ?? '')),
+                    'work_results'    => trim((string) ($_POST['work_results'] ?? '')),
+                    'problems'        => trim((string) ($_POST['problems'] ?? '')),
+                    'lessons_learned' => trim((string) ($_POST['lessons_learned'] ?? '')),
+                ];
+                foreach ($v as $text) {
+                    if (mb_strlen($text, 'UTF-8') > WL_MAX_TEXT) {
+                        throw new RuntimeException('ข้อความแต่ละช่องต้องไม่เกิน ' . number_format(WL_MAX_TEXT) . ' ตัวอักษร');
+                    }
+                }
+                if ($v['assigned_work'] === '' || $v['work_details'] === '') {
+                    throw new RuntimeException('กรุณากรอกงานที่ได้รับมอบหมายและรายละเอียดการปฏิบัติงาน');
+                }
+                $newDate = wl_valid_date($_POST['log_date'] ?? '');
+                if ($newDate === '') {
+                    throw new RuntimeException('กรุณาเลือกวันที่ปฏิบัติงานให้ถูกต้อง');
+                }
+                if ($newDate > $today) {
+                    throw new RuntimeException('ไม่สามารถกำหนดวันที่ในอนาคตได้');
+                }
+                $newStatus = (string) ($_POST['status'] ?? '');
+                if (!in_array($newStatus, [WL_PENDING, WL_DONE], true)) {
+                    throw new RuntimeException('สถานะไม่ถูกต้อง');
+                }
+                $pdo->prepare("
+                    UPDATE daily_logs
+                    SET log_date = :dt, assigned_work = :a, work_details = :d, work_results = :r,
+                        problems = :p, lessons_learned = :l, status = :s
+                    WHERE log_id = :id
+                ")->execute([
+                    'dt' => $newDate, 'a' => $v['assigned_work'], 'd' => $v['work_details'],
+                    'r' => wl_text($v['work_results']), 'p' => wl_text($v['problems']),
+                    'l' => wl_text($v['lessons_learned']), 's' => $newStatus, 'id' => $targetId,
+                ]);
+                wl_flash('success', 'บันทึกการแก้ไขเรียบร้อยแล้ว');
+                $pgBack  = (int) ($_GET['page'] ?? 1);
+                $backUrl = wl_url(wl_filters($_GET, $role), ['page' => $pgBack > 1 ? $pgBack : null]);
+            } else {
+                $comment = trim((string) ($_POST['comment'] ?? ''));
+                if ($comment === '') {
+                    throw new RuntimeException('กรุณาพิมพ์ความเห็น');
+                }
+                if (mb_strlen($comment, 'UTF-8') > WL_MAX_TEXT) {
+                    throw new RuntimeException('ความเห็นต้องไม่เกิน ' . number_format(WL_MAX_TEXT) . ' ตัวอักษร');
+                }
+                $pdo->beginTransaction();
+                $pdo->prepare("
+                    INSERT INTO log_reviews (log_id, admin_id, comment, reviewed_at)
+                    VALUES (:id, :admin, :c, :t)
+                ")->execute([
+                    'id' => $targetId, 'admin' => $userId, 'c' => $comment, 't' => date('Y-m-d H:i:s'),
+                ]);
+                if (!empty($_POST['mark_done'])) {
+                    $pdo->prepare("UPDATE daily_logs SET status = :s WHERE log_id = :id")
+                        ->execute(['s' => WL_DONE, 'id' => $targetId]);
+                }
+                $pdo->commit();
+                wl_flash('success', 'บันทึกความเห็นเรียบร้อยแล้ว');
+            }
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            if ($e instanceof RuntimeException) {
+                wl_flash('error', $e->getMessage());
+            } elseif ($e instanceof PDOException && (string) $e->getCode() === '23000') {
+                wl_flash('error', 'นักศึกษาคนนี้มีบันทึกในวันที่เลือกอยู่แล้ว กรุณาเลือกวันอื่น');
+            } else {
+                error_log('Worklog admin action error: ' . $e->getMessage());
+                wl_flash('error', 'เกิดข้อผิดพลาดในการบันทึกข้อมูล กรุณาลองใหม่อีกครั้ง');
+            }
+        }
+        header('Location: ' . $backUrl);
+        exit;
+    }
 }
 
 $flash = $_SESSION['worklog_flash'] ?? null;
@@ -428,6 +522,7 @@ if ($role === 'Admin') {
     $departmentOptions = $deptList->fetchAll(PDO::FETCH_ASSOC);
 }
 $viewId  = (int) ($_GET['view'] ?? 0);
+$editMode = $canManage && (($_GET['mode'] ?? '') === 'edit');
 $editId  = (int) ($_GET['edit'] ?? 0);
 $scopeSid = $role === 'Student' ? $studentId : null;
 
@@ -573,22 +668,76 @@ $showForm = (bool) $studentProfile;
 $pageQuery = static fn(int $p): string => wl_url($f, ['page' => $p > 1 ? $p : null]);
 
 /* ---------- ส่วนแสดงรายละเอียด (ใช้ร่วมกัน) ---------- */
-function wl_render_detail(array $log, string $role, array $f, string $csrfToken): void
+function wl_render_detail(array $log, string $role, array $f, string $csrfToken, bool $canManage = false, bool $editMode = false, string $today = ''): void
 {
     $isPending = $log['status'] === WL_PENDING;
+    $viewUrl   = wl_url($f, ['view' => (int) $log['log_id']]);
+    $curPage   = max(1, (int) ($_GET['page'] ?? 1));
+    $closeUrl  = wl_url($f, ['page' => $curPage > 1 ? $curPage : null]); // ปิดหน้าต่างทั้งหมด กลับไปหน้ารายการ
     ?>
     <div class="wl-detail-head">
         <div>
-            <div class="wl-detail-title" id="detailTitle"><?= wl_h($log['assigned_work']) ?></div>
+            <div class="wl-detail-title" id="detailTitle"><?= wl_h($editMode ? 'แก้ไขบันทึกการปฏิบัติงาน' : $log['assigned_work']) ?></div>
             <div class="wl-sub">
                 <?php if ($role === 'Admin'): ?><?= wl_h($log['student_name']) ?> · <?php endif; ?>
                 <?= wl_h(wl_date($log['log_date'])) ?>
             </div>
         </div>
-        <?php if ($role !== 'Admin'): ?><span class="wl-badge <?= $isPending ? 'wa' : 'ok' ?>"><?= wl_h($log['status']) ?></span><?php endif; ?>
+        <span class="wl-badge <?= $isPending ? 'wa' : 'ok' ?>"><?= wl_h($log['status']) ?></span>
     </div>
 
-    <?php foreach ([
+    <?php if ($editMode): ?>
+    <form method="post" class="wl-edit-form">
+        <input type="hidden" name="csrf_token" value="<?= wl_h($csrfToken) ?>">
+        <input type="hidden" name="action" value="admin_save">
+        <input type="hidden" name="log_id" value="<?= (int) $log['log_id'] ?>">
+        <div class="wl-grid-date">
+            <div class="wl-field">
+                <label for="ed_date">วันที่ปฏิบัติงาน</label>
+                <input id="ed_date" name="log_date" type="date" required max="<?= wl_h($today) ?>" value="<?= wl_h($log['log_date']) ?>">
+            </div>
+            <div class="wl-field">
+                <label for="ed_assigned">งานที่ได้รับมอบหมาย</label>
+                <input id="ed_assigned" name="assigned_work" required maxlength="<?= WL_MAX_TEXT ?>" value="<?= wl_h($log['assigned_work']) ?>">
+            </div>
+        </div>
+        <div class="wl-field" style="margin-bottom:16px">
+            <label for="ed_details">รายละเอียดการปฏิบัติงาน</label>
+            <textarea id="ed_details" name="work_details" required maxlength="<?= WL_MAX_TEXT ?>"><?= wl_h($log['work_details']) ?></textarea>
+        </div>
+        <div class="wl-grid-2">
+            <div class="wl-field">
+                <label for="ed_results">ผลการปฏิบัติงาน</label>
+                <textarea id="ed_results" name="work_results" maxlength="<?= WL_MAX_TEXT ?>"><?= wl_h($log['work_results'] ?? '') ?></textarea>
+            </div>
+            <div class="wl-field">
+                <label for="ed_problems">ปัญหาและอุปสรรค</label>
+                <textarea id="ed_problems" name="problems" maxlength="<?= WL_MAX_TEXT ?>"><?= wl_h($log['problems'] ?? '') ?></textarea>
+            </div>
+        </div>
+        <div class="wl-grid-2">
+            <div class="wl-field">
+                <label for="ed_lessons">สิ่งที่ได้เรียนรู้</label>
+                <textarea id="ed_lessons" name="lessons_learned" maxlength="<?= WL_MAX_TEXT ?>"><?= wl_h($log['lessons_learned'] ?? '') ?></textarea>
+            </div>
+            <div class="wl-field">
+                <label for="ed_status">สถานะ</label>
+                <select id="ed_status" name="status">
+                    <option value="<?= wl_h(WL_PENDING) ?>" <?= $isPending ? 'selected' : '' ?>><?= wl_h(WL_PENDING) ?></option>
+                    <option value="<?= wl_h(WL_DONE) ?>" <?= !$isPending ? 'selected' : '' ?>><?= wl_h(WL_DONE) ?></option>
+                </select>
+            </div>
+        </div>
+        <div class="wl-actions">
+            <a class="wl-btn wl-btn-o" href="<?= wl_h($closeUrl) ?>">ยกเลิก</a>
+            <button class="wl-btn" type="submit">บันทึกการแก้ไข</button>
+        </div>
+    </form>
+    <?php
+        return;
+    endif;
+
+    foreach ([
         'work_details'    => 'รายละเอียดการปฏิบัติงาน',
         'work_results'    => 'ผลการปฏิบัติงาน',
         'problems'        => 'ปัญหาและอุปสรรค',
@@ -613,15 +762,9 @@ function wl_render_detail(array $log, string $role, array $f, string $csrfToken)
         </div>
     <?php endif; ?>
 
-    <?php if ($role !== 'Admin' && !empty($log['reviews'])): ?>
-        <div class="wl-read">
-            <div class="wl-read-label">ผลการตรวจสอบ</div>
-            <?php foreach ($log['reviews'] as $rv): ?>
-                <div class="wl-review">
-                    <div class="wl-read-text"><?= $rv['comment'] ? nl2br(wl_h($rv['comment'])) : '<span class="wl-muted">ไม่มีความเห็น</span>' ?></div>
-                    <div class="wl-sub"><?= wl_h($rv['admin_name'] ?: 'ผู้ดูแลระบบ') ?> · <?= wl_h(wl_date($rv['reviewed_at'])) ?></div>
-                </div>
-            <?php endforeach; ?>
+    <?php if ($canManage): ?>
+        <div class="wl-actions">
+            <a class="wl-btn wl-btn-o" href="<?= wl_h(wl_url($f, ['view' => (int) $log['log_id'], 'mode' => 'edit'])) ?>">แก้ไขบันทึก</a>
         </div>
     <?php endif; ?>
 
@@ -640,13 +783,13 @@ function wl_render_detail(array $log, string $role, array $f, string $csrfToken)
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=31">
 <style>
 body{background:#f7f8fa}
 .worklog-page{
   --ink:#1f2937;--ink-2:#4b5563;--ink-3:#6b7280;
   --line:#eceef2;--line-2:#f2f4f7;--bg:#f7f8fa;--surface:#fff;
-  --accent:#3b5bdb;--accent-hover:#3351c4;--accent-soft:#eef2ff;
+  --accent:#2877b9;--accent-hover:#1f6aa8;--accent-soft:#eaf3fc;
   --ok:#2f9e6b;--warn:#d9922b;--bad:#d1453b;--idle:#b7bdc8;
   width:100%;min-width:0}
 .wl-card,.wl-alert{font-family:'Prompt',sans-serif;color:var(--ink);font-size:14px;line-height:1.6;font-variant-numeric:tabular-nums}
@@ -654,7 +797,7 @@ body{background:#f7f8fa}
 .wl-title{font-size:16px;font-weight:600;margin:0}
 .wl-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:18px}
 .wl-note{font-size:13px;color:var(--ink-3)}
-.wl-count-pill{padding:5px 12px;border-radius:20px;color:#3b5bdb;background:#eef2ff;font-size:14px;font-weight:500;white-space:nowrap}
+.wl-count-pill{padding:5px 12px;border-radius:20px;color:#2877b9;background:#eaf3fc;font-size:14px;font-weight:500;white-space:nowrap}
 .wl-count-pill b{font-weight:700;font-size:15px}
 .wl-sub{font-size:12.5px;color:var(--ink-3);margin-top:2px}
 .wl-muted{color:var(--ink-3)}
@@ -678,7 +821,7 @@ body{background:#f7f8fa}
 .wl-field input,.wl-field select,.wl-field textarea{width:100%;box-sizing:border-box;border:1px solid #e1e4ea;border-radius:10px;padding:0 12px;height:42px;font-family:'Prompt',sans-serif;font-size:14px;color:var(--ink);background:#fff;transition:border-color .15s,box-shadow .15s}
 .wl-field textarea{height:auto;min-height:96px;padding:10px 12px;resize:vertical;line-height:1.6}
 .wl-field input[readonly]{background:var(--bg);color:var(--ink-2)}
-.wl-field input:focus,.wl-field select:focus,.wl-field textarea:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(59,91,219,.12)}
+.wl-field input:focus,.wl-field select:focus,.wl-field textarea:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(40,119,185,.12)}
 .wl-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
 .wl-grid-date{display:grid;grid-template-columns:200px 1fr;gap:16px;margin-bottom:16px}
 .wl-btn{height:42px;padding:0 22px;border:1px solid var(--accent);border-radius:10px;font-family:'Prompt',sans-serif;font-size:14px;font-weight:500;cursor:pointer;background:var(--accent);color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;transition:background .15s}
@@ -715,6 +858,14 @@ body{background:#f7f8fa}
 .wl-table tr.sel td{background:var(--accent-soft)}
 .wl-link{color:var(--accent);text-decoration:none;font-size:13.5px;margin-right:14px;display:inline-block;padding:4px 0}
 .wl-link:hover{text-decoration:underline}
+/* ปุ่มจัดการแบบไอคอน */
+.wl-act-group{display:flex;justify-content:center;gap:8px;white-space:nowrap}
+.wl-act{width:38px;height:38px;border:1px solid transparent;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none;transition:.2s}
+.wl-act svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.wl-act-view{background:#eaf3fc;color:#2877b9;border-color:#d9e1ff}
+.wl-act-view:hover{background:#2877b9;color:#fff}
+.wl-act-edit{background:linear-gradient(135deg,#ff9f1c,#f07a0a);color:#fff;box-shadow:0 3px 8px rgba(240,122,10,.38)}
+.wl-act-edit:hover{background:linear-gradient(135deg,#f58f0c,#d96a00);transform:translateY(-1px);box-shadow:0 5px 12px rgba(240,122,10,.5)}
 .wl-badge{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;white-space:nowrap}
 .wl-badge::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--idle);flex:0 0 7px}
 .wl-badge.ok::before{background:var(--ok)}
@@ -739,6 +890,10 @@ body{background:#f7f8fa}
 .wl-read-text{font-size:14px;color:var(--ink-2);word-break:break-word}
 .wl-review{padding:10px 12px;background:var(--bg);border-radius:10px;margin-top:6px}
 .wl-review-form{border-top:1px solid var(--line-2);padding-top:16px;margin-top:6px}
+.wl-check{display:flex;align-items:flex-start;gap:9px;margin-top:12px;font-size:13px;color:var(--ink-2);cursor:pointer}
+.wl-check input{margin-top:3px;width:16px;height:16px;flex:0 0 16px;accent-color:var(--accent)}
+.wl-actions-split{justify-content:space-between}
+.wl-edit-form .wl-actions{margin-top:6px}
 .wl-hint{font-size:13.5px;color:var(--ink-3);text-align:center;padding:24px 8px}
 .wl-today-note{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 
@@ -783,12 +938,35 @@ body{background:#f7f8fa}
   .wl-thumbs img,.wl-previews img,.wl-existing label img{width:84px;height:84px}
 }
 /* ปุ่มค้นหา / ล้างค่า — แพทเทินเดียวกันทุกหน้า (ขนาด 96 x 42 px เท่ากัน) */
-.filter-btn{box-sizing:border-box;width:96px;min-width:96px;height:42px;min-height:42px;padding:0;margin:0;border:1px solid #3b5bdb;border-radius:10px;background:#3b5bdb;color:#fff;font-family:'Prompt',sans-serif;font-size:14px;font-weight:500;line-height:1;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer;box-shadow:none;transform:none;transition:background .15s}
-.filter-btn:hover{background:#3351c4;box-shadow:none;transform:none}
+.filter-btn{box-sizing:border-box;width:96px;min-width:96px;height:42px;min-height:42px;padding:0;margin:0;border:1px solid #2877b9;border-radius:10px;background:#2877b9;color:#fff;font-family:'Prompt',sans-serif;font-size:14px;font-weight:500;line-height:1;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer;box-shadow:none;transform:none;transition:background .15s}
+.filter-btn:hover{background:#1f6aa8;box-shadow:none;transform:none}
 .filter-btn.filter-btn-reset{background:#fff;border-color:#e1e4ea;color:#4b5563}
 .filter-btn.filter-btn-reset:hover{background:#f7f8fa}
 /* จัดข้อความทุกคอลัมน์ในตาราง (หัวตารางและข้อมูล) ให้อยู่กึ่งกลาง — เฉพาะจอกว้าง เพราะมือถือแสดงเป็นการ์ด */
 @media(min-width:701px){.wl-table th,.wl-table td{text-align:center}}
+/* หน้าต่างรายละเอียด: พื้นหลังเบลอ + กระชับให้พอดีหน้าจอ */
+.wl-modal-bg{background:rgba(15,30,50,.5);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+.wl-modal-box{border-radius:16px;box-shadow:0 24px 60px rgba(16,24,40,.28)}
+@media(min-width:701px){
+.wl-modal-box{padding:18px 24px 20px}
+.wl-modal-box .wl-detail-head{margin-bottom:10px}
+.wl-modal-box .wl-read{margin-bottom:9px}
+.wl-modal-box .wl-read-label{margin-bottom:2px}
+.wl-modal-box .wl-review{padding:8px 12px;margin-top:4px}
+.wl-modal-box .wl-review-form{padding-top:12px;margin-top:4px}
+.wl-modal-box .wl-review-form .wl-field textarea{min-height:56px;height:56px;resize:none}
+.wl-modal-box .wl-edit-form .wl-field textarea{min-height:64px}
+.wl-modal-box .wl-check{margin-top:8px}
+.wl-modal-box .wl-actions{margin-top:14px}
+.wl-modal-box .wl-edit-form .wl-actions{margin-top:4px}
+.wl-modal-box .wl-grid-2,.wl-modal-box .wl-grid-date{margin-bottom:12px;gap:12px}
+}
+/* ปุ่มในหน้าต่าง: แพทเทินสีเดียวกับทั้งระบบ (บันทึก = เขียว, ยกเลิก/รอง = เทา) */
+.wl-modal-box .wl-actions .wl-btn:not(.wl-btn-o){background:#16834a;border-color:#16834a;color:#fff;box-shadow:0 3px 8px rgba(22,131,74,.28)}
+.wl-modal-box .wl-actions .wl-btn:not(.wl-btn-o):hover{background:#126c3d;border-color:#126c3d}
+.wl-modal-box .wl-actions .wl-btn.wl-btn-o{background:#e5e7eb;border-color:#e5e7eb;color:#4b5563}
+.wl-modal-box .wl-actions .wl-btn.wl-btn-o:hover{background:#d1d5db;border-color:#d1d5db}
+@media(min-width:701px){.wl-modal-box .wl-actions .wl-btn{height:38px;min-width:96px;padding:0 20px}}
 </style>
 </head>
 <body>
@@ -800,7 +978,7 @@ body{background:#f7f8fa}
         <div class="dashboard-heading">
             <h1>บันทึกการปฏิบัติงาน</h1>
             <p><?= $role === 'Admin'
-                ? ($isStaff ? 'ตรวจสอบและให้ความเห็นต่อบันทึกการปฏิบัติงานของนักศึกษาในแผนกของคุณ' : 'ตรวจสอบและให้ความเห็นต่อบันทึกการปฏิบัติงานของนักศึกษาฝึกงาน')
+                ? ($isStaff ? 'ดูบันทึกการปฏิบัติงานของนักศึกษาในแผนกของคุณ' : 'ตรวจสอบ แก้ไข และให้ความเห็นต่อบันทึกการปฏิบัติงานของนักศึกษาฝึกงาน')
                 : 'บันทึกงานที่ทำในแต่ละวัน และติดตามผลการตรวจสอบ' ?></p>
         </div>
         <div class="dashboard-user">
@@ -818,9 +996,29 @@ body{background:#f7f8fa}
         </div>
     </header>
 
-    <?php if ($flash): ?>
-        <div class="wl-alert <?= wl_h($flash['type']) ?>"><?= wl_h($flash['message']) ?></div>
-    <?php endif; ?>
+<?php if ($flash): $__tt = $flash['type']; $__ms = $__tt === 'success' ? 5000 : 7000; ?>
+<div class="app-toast-wrap" aria-live="polite">
+    <div class="app-toast <?= $__tt ?>" role="<?= $__tt === 'success' ? 'status' : 'alert' ?>" data-ms="<?= $__ms ?>">
+        <div class="app-toast-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><?php if ($__tt === 'success'): ?><path d="M5 12.5l4.5 4.5L19 7.5"/><?php else: ?><path d="M12 8v5"/><path d="M12 16.5v.01"/><circle cx="12" cy="12" r="9"/><?php endif; ?></svg></div>
+        <div class="app-toast-text"><?= wl_h($flash['message']) ?></div>
+        <button type="button" class="app-toast-close" aria-label="ปิด">&times;</button>
+        <div class="app-toast-bar" style="animation-duration:<?= $__ms ?>ms"></div>
+    </div>
+</div>
+<script>
+(function () {
+    var t = document.querySelector('.app-toast');
+    if (!t) { return; }
+    function dismiss() {
+        if (t.classList.contains('hide')) { return; }
+        t.classList.add('hide');
+        setTimeout(function () { t.remove(); }, 260);
+    }
+    t.querySelector('.app-toast-close').addEventListener('click', dismiss);
+    setTimeout(dismiss, parseInt(t.dataset.ms, 10));
+})();
+</script>
+<?php endif; ?>
 
 <?php if ($role === 'Student'): ?>
 
@@ -964,10 +1162,10 @@ body{background:#f7f8fa}
         </form>
             <div class="wl-table-wrap">
                 <table class="wl-table">
-                    <thead><tr><th>วันที่</th><th>ชื่อ-สกุล</th><th>งานที่ได้รับมอบหมาย</th><th>ผลการปฏิบัติงาน</th><th>รูปแนบ</th><th>รายละเอียด</th></tr></thead>
+                    <thead><tr><th>วันที่</th><th>ชื่อ-สกุล</th><th>งานที่ได้รับมอบหมาย</th><th>ผลการปฏิบัติงาน</th><th>รูปแนบ</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
                     <tbody>
                     <?php if (!$rows): ?>
-                        <tr><td colspan="6" class="wl-empty">ไม่พบบันทึกการปฏิบัติงานในเงื่อนไขที่เลือก</td></tr>
+                        <tr><td colspan="7" class="wl-empty">ไม่พบบันทึกการปฏิบัติงานในเงื่อนไขที่เลือก</td></tr>
                     <?php else: foreach ($rows as $r): $href = wl_url($f, ['view' => $r['log_id'], 'page' => $page > 1 ? $page : null]); ?>
                         <tr class="<?= $detail && (int) $detail['log_id'] === (int) $r['log_id'] ? 'sel' : '' ?>">
                             <td data-label="วันที่"><?= wl_h(wl_date($r['log_date'])) ?></td>
@@ -980,7 +1178,8 @@ body{background:#f7f8fa}
                             <td data-label="รูปแนบ">
                                 <?php if ((int) $r['image_count'] > 0): ?><span class="wl-img-count">📎 <?= (int) $r['image_count'] ?></span><?php else: ?><span class="wl-sub">-</span><?php endif; ?>
                             </td>
-                            <td data-label="รายละเอียด"><a class="wl-link" href="<?= wl_h($href) ?>">ดูรายละเอียด</a></td>
+                            <td data-label="สถานะ"><span class="wl-badge <?= $r['status'] === WL_PENDING ? 'wa' : 'ok' ?>"><?= wl_h($r['status']) ?></span></td>
+                            <td data-label="จัดการ"><div class="wl-act-group"><?php if ($canManage): ?><a class="wl-act wl-act-edit" href="<?= wl_h(wl_url($f, ['view' => $r['log_id'], 'mode' => 'edit', 'page' => $page > 1 ? $page : null])) ?>" title="แก้ไขบันทึก" aria-label="แก้ไขบันทึก"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></a><?php else: ?><a class="wl-act wl-act-view" href="<?= wl_h($href) ?>" title="ดูรายละเอียด" aria-label="ดูรายละเอียด"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></a><?php endif; ?></div></td>
                         </tr>
                     <?php endforeach; endif; ?>
                     </tbody>
@@ -1001,7 +1200,7 @@ body{background:#f7f8fa}
         <a class="wl-modal-bg" href="<?= wl_h($closeUrl) ?>" aria-label="ปิดหน้าต่าง"></a>
         <div class="wl-modal-box">
             <a class="wl-close" href="<?= wl_h($closeUrl) ?>" aria-label="ปิดหน้าต่าง">&times;</a>
-            <?php wl_render_detail($detail, 'Admin', $f, $csrfToken); ?>
+            <?php wl_render_detail($detail, 'Admin', $f, $csrfToken, $canManage, $editMode, $today); ?>
         </div>
     </div>
     <script>

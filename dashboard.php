@@ -538,7 +538,7 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>แดชบอร์ด</title>
-    <link rel="stylesheet" href="style.css?v=25">
+    <link rel="stylesheet" href="style.css?v=30">
 
     <style>
         /* พื้นหลังเดียวกับหน้าอื่น */
@@ -547,7 +547,7 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
         .dashboard-content {
             --ink: #1f2937; --ink-2: #4b5563; --ink-3: #8a93a3;
             --line: #eceef2; --line-2: #f2f4f7;
-            --ac: #3b5bdb; --ok: #2f9e6b; --idle: #b7bdc8;
+            --ac: #2877b9; --ok: #2f9e6b; --idle: #b7bdc8;
         }
 
         .dashboard-stats .stat-card,
@@ -580,7 +580,7 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
             width: 24px; height: 24px; fill: none; stroke: currentColor;
             stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
         }
-        .dashboard-stats .stat-icon.blue   { background: #eef2ff; color: #3b5bdb; }
+        .dashboard-stats .stat-icon.blue   { background: #eaf3fc; color: #2877b9; }
         .dashboard-stats .stat-icon.green  { background: #e9f7f0; color: #2f9e6b; }
         .dashboard-stats .stat-icon.purple { background: #f3effd; color: #7a5ad0; }
         .dashboard-stats .stat-icon.orange { background: #fdf3e3; color: #c98216; }
@@ -730,7 +730,7 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
         .ti-icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
         .ti-icon.ok   { color: #2f9e6b; background: #e9f7f0; }
         .ti-icon.warn { color: #c98216; background: #fdf3e3; }
-        .ti-icon.info { color: #3b5bdb; background: #eef2ff; }
+        .ti-icon.info { color: #2877b9; background: #eaf3fc; }
         .ti-text { flex: 1; min-width: 0; }
         .ti-text b { display: block; color: var(--ink); font-size: 14px; font-weight: 500; line-height: 1.4; }
         .ti-text small { display: block; margin-top: 1px; color: var(--ink-3); font-size: 12.5px; }
@@ -1199,9 +1199,9 @@ document.addEventListener('DOMContentLoaded', function () {
             type: 'line',
             data: { labels: labels, datasets: [{
                 label: 'นักศึกษาที่เข้างาน (คน)', data: values,
-                borderColor: '#3b5bdb', backgroundColor: 'rgba(59,91,219,.12)', borderWidth: 3,
+                borderColor: '#2877b9', backgroundColor: 'rgba(40,119,185,.12)', borderWidth: 3,
                 fill: true, tension: .35,
-                pointRadius: 5, pointHoverRadius: 7, pointBackgroundColor: '#fff', pointBorderColor: '#3b5bdb', pointBorderWidth: 2.5
+                pointRadius: 5, pointHoverRadius: 7, pointBackgroundColor: '#fff', pointBorderColor: '#2877b9', pointBorderWidth: 2.5
             }] },
             options: {
                 responsive: true, maintainAspectRatio: false,

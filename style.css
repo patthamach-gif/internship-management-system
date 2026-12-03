@@ -162,7 +162,7 @@ button {
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid rgba(166, 216, 255, .65);
+    border: 1px solid rgba(96, 176, 255, .55);
     border-radius: 35px;
     background: linear-gradient(
         145deg,
@@ -725,7 +725,7 @@ button {
     stroke-linejoin: round;
 }
 
-.dashboard-stats .stat-icon.blue   { background: #eef2ff; color: #3b5bdb; }
+.dashboard-stats .stat-icon.blue   { background: #eaf3fc; color: #2877b9; }
 .dashboard-stats .stat-icon.green  { background: #e9f7f0; color: #2f9e6b; }
 .dashboard-stats .stat-icon.purple { background: #f3effd; color: #7a5ad0; }
 .dashboard-stats .stat-icon.orange { background: #fdf3e3; color: #c98216; }
@@ -1296,9 +1296,10 @@ textarea.profile-input {
     padding: 0;
     color: #ffffff;
     background:
-        radial-gradient(circle at 10% 0%, rgba(74,156,229,.17), transparent 35%),
-        linear-gradient(180deg, #102b4d, #0b1e38);
-    box-shadow: 8px 0 30px rgba(13,35,61,.08);
+        radial-gradient(circle at 10% 0%, rgba(66,165,245,.12), transparent 35%),
+        linear-gradient(180deg, #0b1424, #080f1d);
+    border-right: 1px solid rgba(255,255,255,.06);
+    box-shadow: 8px 0 30px rgba(0,0,0,.18);
     transition: transform .3s ease;
 }
 
@@ -1307,7 +1308,7 @@ textarea.profile-input {
 .sidebar-brand {
     flex-shrink: 0;
     padding: 24px 12px 22px;
-    border-bottom: 1px solid rgba(255,255,255,.12);
+    border-bottom: 1px solid rgba(255,255,255,.07);
 }
 
 .sidebar-brand-text {
@@ -1333,7 +1334,7 @@ textarea.profile-input {
     );
     box-shadow:
         0 0 0 5px rgba(255,255,255,.035),
-        0 0 22px rgba(75,170,255,.18),
+        0 0 22px rgba(66,165,245,.22),
         inset 0 0 15px rgba(255,255,255,.06);
 }
 
@@ -1361,7 +1362,7 @@ textarea.profile-input {
 .sidebar-brand-title {
     padding: 0 6px;
     color: #ffffff;
-    font-size: 16px;
+    font-size: 17px;
     font-weight: 700;
     line-height: 1.45;
     letter-spacing: .1px;
@@ -1371,31 +1372,33 @@ textarea.profile-input {
 }
 
 /* เส้นแบ่งไล่สีใต้ชื่อระบบ */
-.sidebar-brand-title::after {
+
+/* ชื่อหน่วยงาน: ป้ายโค้งโปร่งแสง */
+.sidebar-brand-subtitle {
+    width: 100%;
+    display: block;
+    margin: 6px auto 0;
+    padding: 0 6px;
+    color: #8fc8ff;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.5;
+    letter-spacing: .2px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
+/* เส้นไฮไลต์อยู่ใต้ชื่อศูนย์ (เหมือนหน้าเข้าสู่ระบบ) */
+.sidebar-brand-subtitle::after {
     content: "";
     display: block;
     width: 44px;
     height: 3px;
-    margin: 10px auto 0;
+    margin: 12px auto 0;
     border-radius: 3px;
     background: linear-gradient(90deg, #42a5f5, #8fc8ff);
     box-shadow: 0 0 10px rgba(66,165,245,.55);
-}
-
-/* ชื่อหน่วยงาน: ป้ายโค้งโปร่งแสง */
-.sidebar-brand-subtitle {
-    width: auto;
-    display: inline-block;
-    margin: 10px auto 0;
-    padding: 4px 14px;
-    color: #dceeff;
-    font-size: 12.5px;
-    font-weight: 600;
-    line-height: 1.5;
-    letter-spacing: .3px;
-    border: 1px solid rgba(166,216,255,.35);
-    border-radius: 999px;
-    background: rgba(255,255,255,.08);
 }
 
 /* เมนูสำหรับ sidebar.php ใหม่ */
@@ -1416,10 +1419,11 @@ textarea.profile-input {
     min-height: 47px;
     display: flex;
     align-items: center;
+    gap: 13px;
     padding: 12px 16px;
-    border: none;
-    border-radius: 9px;
-    color: #e3edf8;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    color: #cbd5e1;
     background: transparent;
     font-family: 'Prompt', sans-serif;
     font-size: 14px;
@@ -1431,14 +1435,31 @@ textarea.profile-input {
 
 .sidebar-link:hover {
     color: #ffffff;
-    background: rgba(255,255,255,.09);
-    padding-left: 20px;
+    background: rgba(255,255,255,.06);
 }
 
 .sidebar-link.active {
     color: #ffffff;
-    background: linear-gradient(90deg, #24649a, #2877b9);
+    background: rgba(66,165,245,.14);
+    border-color: rgba(66,165,245,.40);
     font-weight: 500;
+}
+
+/* ไอคอนเมนู */
+.nav-ico {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    color: #94a3b8;
+    transition: color .2s ease;
+}
+
+.sidebar-link:hover .nav-ico {
+    color: #e2e8f0;
+}
+
+.sidebar-link.active .nav-ico {
+    color: #60b0ff;
 }
 
 /* เมนูสำหรับโครงสร้าง Sidebar เดิม */
@@ -1517,8 +1538,8 @@ textarea.profile-input {
 .sidebar-footer {
     flex-shrink: 0;
     padding: 17px 18px 22px;
-    border-top: 1px solid rgba(255,255,255,.12);
-    background: rgba(0,0,0,.08);
+    border-top: 1px solid rgba(255,255,255,.07);
+    background: rgba(0,0,0,.18);
 }
 
 .sidebar-footer form {
@@ -1539,15 +1560,23 @@ textarea.profile-input {
     display: flex;
     align-items: center;
     justify-content: center;
+    gap: 10px;
     padding: 11px 15px;
     border: 1px solid rgba(255,120,120,.25);
-    border-radius: 9px;
-    color: #ffffff;
-    background: rgba(220,65,65,.16);
+    border-radius: 10px;
+    color: #fca5a5;
+    background: rgba(220,65,65,.12);
     font-family: 'Prompt', sans-serif;
     font-size: 14px;
     font-weight: 500;
+    cursor: pointer;
     transition: .2s ease;
+}
+
+.sidebar-logout .nav-ico {
+    width: 18px;
+    height: 18px;
+    color: currentColor;
 }
 
 .sidebar-logout:hover {
@@ -1650,8 +1679,9 @@ textarea.profile-input {
         padding: 10px;
         border: none;
         border-radius: 10px;
-        background: #174b7b;
-        box-shadow: 0 5px 15px rgba(20,50,85,.20);
+        background: #0b1424;
+        border: 1px solid rgba(143,200,255,.4);
+        box-shadow: 0 5px 15px rgba(0,0,0,.25);
         cursor: pointer;
     }
 
@@ -2010,3 +2040,248 @@ textarea.profile-input {
     .dashboard-heading h1 { font-size: 18px !important; }
     .dashboard-heading p { font-size: 14px !important; }
 }
+
+/* =========================================
+   PAGE HEADER — โทนเดียวกับ SIDEBAR (กรมท่าเข้ม + ฟ้า)
+   วางไว้ท้ายไฟล์เพื่อให้ override สไตล์เดิมทุกหน้า
+========================================= */
+.dashboard-header {
+    background:
+        radial-gradient(circle 130px at calc(100% - 80px) 10px, rgba(66, 165, 245, .14) 0 99%, transparent 100%),
+        radial-gradient(circle 90px at calc(100% - 330px) 100%, rgba(66, 165, 245, .08) 0 99%, transparent 100%),
+        linear-gradient(135deg, #0b1424 0%, #0e2038 55%, #163a60 100%) !important;
+    border: 1px solid rgba(255, 255, 255, .07) !important;
+    box-shadow: 0 5px 16px rgba(0, 0, 0, .20) !important;
+}
+
+.dashboard-heading p {
+    color: #cbd5e1 !important;
+}
+
+.dashboard-user {
+    background: rgba(66, 165, 245, .10) !important;
+    border: 1px solid rgba(96, 176, 255, .35) !important;
+}
+
+.dashboard-user:hover,
+.dashboard-user.open {
+    background: rgba(66, 165, 245, .18) !important;
+}
+
+.dashboard-user-icon {
+    color: #0e2038 !important;
+}
+
+/* =========================================
+   UNIFIED UI LAYER — ให้ทุกหน้าใช้หน้าตาเดียวกัน
+   (สี / การ์ด / ตาราง / ป้ายสถานะ / ปุ่ม / ฟอร์ม)
+   วางท้ายไฟล์เพื่อ override สไตล์เฉพาะหน้า
+========================================= */
+:root {
+    --ui-primary: #2877b9;
+    --ui-primary-dark: #1f6aa8;
+    --ui-primary-soft: #eaf3fc;
+    --ui-ink: #1f2937;
+    --ui-muted: #6b7280;
+    --ui-border: #e6ebf2;
+    --ui-field: #dfe5ee;
+    --ui-bg: #f4f7fb;
+}
+
+body {
+    background: var(--ui-bg) !important;
+    color: var(--ui-ink);
+}
+
+/* ปุ่มเมนูมือถือซ้ำซ้อนของบางหน้า — ใช้ปุ่มจาก sidebar.php ตัวเดียว */
+.mobile-menu-button {
+    display: none !important;
+}
+
+/* ---------- การ์ดเนื้อหา ---------- */
+body .panel,
+body .wl-card,
+body .student-panel,
+body .students-list-panel,
+body .dashboard-content .dashboard-section {
+    background: #ffffff;
+    border: 1px solid var(--ui-border);
+    border-radius: 14px;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, .05);
+}
+
+body .panel,
+body .wl-card {
+    margin-bottom: 20px;
+}
+
+body .stat-card,
+body .dashboard-stats .stat-card {
+    border: 1px solid var(--ui-border);
+    box-shadow: 0 1px 3px rgba(16, 24, 40, .05);
+}
+
+/* ---------- ตาราง ---------- */
+body .leave-page th,
+body .wl-table th,
+body .att-table th,
+body .history-table th,
+body .students-table th,
+body .usr-table th,
+body .dashboard-content .dashboard-table th {
+    background: #f3f7fc;
+    color: #1e3a5f;
+    font-weight: 600;
+    border-bottom: 1px solid #dbe5f1;
+}
+
+body .leave-page td,
+body .wl-table td,
+body .att-table td,
+body .history-table td,
+body .students-table td,
+body .usr-table td,
+body .dashboard-content .dashboard-table td {
+    border-bottom: 1px solid #eef2f7;
+}
+
+body .leave-page tbody tr:hover td,
+body .wl-table tbody tr:hover td,
+body .att-table tbody tr:hover td,
+body .history-table tbody tr:hover td,
+body .students-table tbody tr:hover td,
+body .usr-table tbody tr:hover td {
+    background: #f9fbfe;
+}
+
+/* ---------- ป้ายสถานะ: จุดสี + ข้อความ (แบบเดียวกันทุกหน้า) ---------- */
+body .badge,
+body .wl-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border-radius: 0;
+    background: none !important;
+    color: var(--ui-ink) !important;
+    font-size: 13.5px;
+    font-weight: 400;
+    white-space: nowrap;
+}
+
+body .badge::before,
+body .wl-badge::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+    border-radius: 50%;
+    background: #b7bdc8;
+}
+
+body .badge.approved::before,
+body .badge.ok::before,
+body .wl-badge.ok::before {
+    background: #2f9e6b;
+}
+
+body .badge.pending::before,
+body .badge.wait::before,
+body .wl-badge.wa::before {
+    background: #d9922b;
+}
+
+body .badge.rejected::before,
+body .badge.no::before {
+    background: #d1453b;
+}
+
+/* ---------- จำนวนรายการ ---------- */
+body .count-pill,
+body .wl-count-pill,
+body .count-chip {
+    padding: 5px 14px;
+    border-radius: 999px;
+    color: var(--ui-primary-dark);
+    background: var(--ui-primary-soft);
+    font-size: 13.5px;
+    font-weight: 500;
+}
+
+/* ---------- ปุ่ม ---------- */
+body .btn-primary,
+body .filter-btn:not(.filter-btn-reset),
+body .wl-btn:not(.wl-btn-o) {
+    color: #ffffff;
+    background: var(--ui-primary);
+    border: 1px solid var(--ui-primary);
+    border-radius: 10px;
+    box-shadow: none;
+}
+
+body .btn-primary:hover,
+body .filter-btn:not(.filter-btn-reset):hover,
+body .wl-btn:not(.wl-btn-o):hover {
+    background: var(--ui-primary-dark);
+    border-color: var(--ui-primary-dark);
+}
+
+body .btn-light {
+    color: var(--ui-primary-dark);
+    background: var(--ui-primary-soft);
+    border: 1px solid #d6e6f6;
+    border-radius: 10px;
+}
+
+body .btn-light:hover {
+    background: #dcecfa;
+}
+
+/* ---------- ช่องกรอกข้อมูล ---------- */
+body .form-control,
+body .wl-field input,
+body .wl-field select,
+body .wl-field textarea,
+body .att-field input,
+body .att-field select,
+body .field input,
+body .field select,
+body .field textarea {
+    border-color: var(--ui-field);
+    border-radius: 10px;
+}
+
+body input:focus,
+body select:focus,
+body textarea:focus {
+    outline: none;
+    border-color: var(--ui-primary) !important;
+    box-shadow: 0 0 0 3px rgba(40, 119, 185, .12) !important;
+}
+
+/* ---------- หน้าต่างป๊อปอัป ---------- */
+body .review-dialog,
+body .wl-modal-box,
+body .student-modal,
+body .set-modal {
+    border-radius: 16px;
+}
+
+/* =========================================
+   Toast แจ้งผลการบันทึก (ค้าง 5 วินาทีแล้วหายเอง)
+========================================= */
+.app-toast-wrap{position:fixed;top:22px;left:50%;transform:translateX(-50%);z-index:10000;display:flex;flex-direction:column;align-items:center;gap:10px;width:min(430px,calc(100% - 28px));pointer-events:none}
+.app-toast{--tc:#12b85f;--tc2:#3ee68a;position:relative;overflow:hidden;pointer-events:auto;display:flex;align-items:center;gap:14px;max-width:100%;padding:10px 18px 10px 12px;border-radius:999px;background:#0a0a0f;border:1px solid rgba(255,255,255,.22);font-family:'Prompt',sans-serif;font-size:15px;line-height:1.5;color:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.85),0 18px 40px -6px rgba(0,0,0,.6),0 6px 14px rgba(0,0,0,.3);animation:appToastIn .5s cubic-bezier(.2,1.1,.3,1)}
+.app-toast.error{--tc:#e5484d;--tc2:#f46a6e}
+.app-toast.hide{opacity:0;transform:translateY(-14px) scale(.97);transition:.28s ease}
+@keyframes appToastIn{from{opacity:0;transform:translateY(-26px) scale(.94)}to{opacity:1;transform:none}}
+.app-toast-icon{width:34px;height:34px;flex:0 0 34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--tc2),var(--tc));color:#fff;box-shadow:0 0 14px color-mix(in srgb,var(--tc2) 70%,transparent);animation:appToastPop .55s .12s cubic-bezier(.2,1.5,.4,1) both}
+.app-toast-icon svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.app-toast.success .app-toast-icon path{stroke-dasharray:24;stroke-dashoffset:24;animation:appToastCheck .4s .35s ease forwards}
+@keyframes appToastPop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes appToastCheck{to{stroke-dashoffset:0}}
+.app-toast-text{flex:1;min-width:0;font-weight:700;color:#fff;word-break:break-word}
+.app-toast-close{flex:0 0 24px;width:24px;height:24px;border:0;border-radius:50%;background:transparent;color:#94a3b8;cursor:pointer;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;transition:.15s}
+.app-toast-close:hover{background:rgba(255,255,255,.12);color:#fff}
+.app-toast-bar{display:none}
+@media(prefers-reduced-motion:reduce){.app-toast,.app-toast-icon,.app-toast.success .app-toast-icon path{animation:none;stroke-dashoffset:0}}

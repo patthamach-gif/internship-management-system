@@ -428,14 +428,14 @@ function att_row_seconds(array $row): ?int
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=31">
 <style>
 /* ===== Design tokens: โทนเดียว สีเน้นเพียงสีเดียว ===== */
 body{background:#f7f8fa}
 .attendance-page{
   --ink:#1f2937;--ink-2:#4b5563;--ink-3:#8a93a3;
   --line:#eceef2;--line-2:#f2f4f7;--bg:#f7f8fa;--surface:#fff;
-  --accent:#3b5bdb;--accent-hover:#3351c4;--accent-soft:#eef2ff;
+  --accent:#2877b9;--accent-hover:#1f6aa8;--accent-soft:#eaf3fc;
   --ok:#2f9e6b;--warn:#d9922b;--info:#4a90d9;--bad:#d1453b;--idle:#b7bdc8;
   width:100%;min-width:0}
 /* ตัวอักษรของเนื้อหา — ตั้งที่การ์ด ไม่ตั้งที่ wrapper เพื่อไม่ให้กระทบ header */
@@ -466,12 +466,12 @@ body{background:#f7f8fa}
 .att-found b{font-weight:700;font-size:15px}
 
 /* ===== Filter ===== */
-.att-filter{display:grid;grid-template-columns:2fr 1fr 1fr auto auto;gap:12px;align-items:end;margin-bottom:22px}
+.att-filter{display:grid;grid-template-columns:2fr 1fr 1fr auto auto;gap:12px;align-items:end;margin-bottom:20px}
 .att-filter.admin{grid-template-columns:2fr 1fr 1fr 1fr auto auto}
 .att-field label{display:block;font-size:12.5px;font-weight:500;color:var(--ink-3);margin:0 0 6px}
 .att-field input,.att-field select{width:100%;height:42px;border:1px solid #e1e4ea;border-radius:10px;padding:0 12px;font-family:inherit;font-size:14px;background:#fff;color:var(--ink);transition:border-color .15s,box-shadow .15s}
 .att-field input::placeholder{color:#a8afbb}
-.att-field input:focus,.att-field select:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(59,91,219,.12)}
+.att-field input:focus,.att-field select:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(40,119,185,.12)}
 .att-filter-btn{height:40px;padding:0 20px;border:1px solid var(--accent);border-radius:10px;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;background:var(--accent);color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;transition:background .15s}
 .att-filter-btn:hover{background:var(--accent-hover)}
 .att-filter-reset{background:#fff;border-color:#e1e4ea;color:var(--ink-2)}
@@ -562,8 +562,8 @@ body{background:#f7f8fa}
   .att-section{padding:18px 14px}
 }
 /* ปุ่มค้นหา / ล้างค่า — แพทเทินเดียวกันทุกหน้า (ขนาด 96 x 42 px เท่ากัน) */
-.filter-btn{box-sizing:border-box;width:96px;min-width:96px;height:42px;min-height:42px;padding:0;margin:0;border:1px solid #3b5bdb;border-radius:10px;background:#3b5bdb;color:#fff;font-family:'Prompt',sans-serif;font-size:14px;font-weight:500;line-height:1;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer;box-shadow:none;transform:none;transition:background .15s}
-.filter-btn:hover{background:#3351c4;box-shadow:none;transform:none}
+.filter-btn{box-sizing:border-box;width:96px;min-width:96px;height:42px;min-height:42px;padding:0;margin:0;border:1px solid #2877b9;border-radius:10px;background:#2877b9;color:#fff;font-family:'Prompt',sans-serif;font-size:14px;font-weight:500;line-height:1;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer;box-shadow:none;transform:none;transition:background .15s}
+.filter-btn:hover{background:#1f6aa8;box-shadow:none;transform:none}
 .filter-btn.filter-btn-reset{background:#fff;border-color:#e1e4ea;color:#4b5563}
 .filter-btn.filter-btn-reset:hover{background:#f7f8fa}
 /* จัดข้อความทุกคอลัมน์ในตาราง (หัวตารางและข้อมูล) ให้อยู่กึ่งกลาง */
@@ -598,9 +598,29 @@ body{background:#f7f8fa}
 
     </header>
 
-    <?php if ($flash): ?>
-        <div class="att-alert <?= att_h($flash['type']) ?>"><?= att_h($flash['message']) ?></div>
-    <?php endif; ?>
+<?php if ($flash): $__tt = $flash['type']; $__ms = $__tt === 'success' ? 5000 : 7000; ?>
+<div class="app-toast-wrap" aria-live="polite">
+    <div class="app-toast <?= $__tt ?>" role="<?= $__tt === 'success' ? 'status' : 'alert' ?>" data-ms="<?= $__ms ?>">
+        <div class="app-toast-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><?php if ($__tt === 'success'): ?><path d="M5 12.5l4.5 4.5L19 7.5"/><?php else: ?><path d="M12 8v5"/><path d="M12 16.5v.01"/><circle cx="12" cy="12" r="9"/><?php endif; ?></svg></div>
+        <div class="app-toast-text"><?= att_h($flash['message']) ?></div>
+        <button type="button" class="app-toast-close" aria-label="ปิด">&times;</button>
+        <div class="app-toast-bar" style="animation-duration:<?= $__ms ?>ms"></div>
+    </div>
+</div>
+<script>
+(function () {
+    var t = document.querySelector('.app-toast');
+    if (!t) { return; }
+    function dismiss() {
+        if (t.classList.contains('hide')) { return; }
+        t.classList.add('hide');
+        setTimeout(function () { t.remove(); }, 260);
+    }
+    t.querySelector('.app-toast-close').addEventListener('click', dismiss);
+    setTimeout(dismiss, parseInt(t.dataset.ms, 10));
+})();
+</script>
+<?php endif; ?>
 
     <?php if ($role === 'Student'): ?>
         <?php if (!$studentProfile): ?>

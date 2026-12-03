@@ -27,6 +27,26 @@ function sidebarActive($pages, $currentPage)
         ? 'active'
         : '';
 }
+
+// ไอคอนเมนู (สไตล์เส้นบาง ขนาดเท่ากันทุกอัน)
+function sidebarIcon($name)
+{
+    $icons = [
+        'dashboard'  => '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+        'students'   => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+        'attendance' => '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+        'logs'       => '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
+        'leave'      => '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="m9.5 14 5 5M14.5 14l-5 5"/>',
+        'settings'   => '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+        'history'    => '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+        'profile'    => '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+        'logout'     => '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+    ];
+
+    return '<svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+         . 'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+         . ($icons[$name] ?? '') . '</svg>';
+}
 ?>
 
 <!-- ปุ่มเปิด Sidebar บนมือถือ -->
@@ -102,7 +122,7 @@ function sidebarActive($pages, $currentPage)
         <div class="sidebar-brand-text">
 
             <div class="sidebar-brand-title">
-                ระบบบันทึกการปฏิบัติงานของนักศึกษาฝึกงาน
+                ระบบบันทึกการปฏิบัติงานนักศึกษาฝึกงาน
             </div>
 
             <div class="sidebar-brand-subtitle">
@@ -122,6 +142,7 @@ function sidebarActive($pages, $currentPage)
                 href="dashboard.php"
                 class="sidebar-link <?= sidebarActive('dashboard.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('dashboard') ?>
                 <span class="nav-text">หน้าหลัก</span>
             </a>
 
@@ -129,6 +150,7 @@ function sidebarActive($pages, $currentPage)
                 href="students.php"
                 class="sidebar-link <?= sidebarActive('students.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('students') ?>
                 <span class="nav-text">ข้อมูลนักศึกษาฝึกงาน</span>
             </a>
 
@@ -136,6 +158,7 @@ function sidebarActive($pages, $currentPage)
                 href="attendance.php"
                 class="sidebar-link <?= sidebarActive('attendance.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('attendance') ?>
                 <span class="nav-text">บันทึกเวลาเข้า-ออก</span>
             </a>
 
@@ -143,6 +166,7 @@ function sidebarActive($pages, $currentPage)
                 href="daily_logs.php"
                 class="sidebar-link <?= sidebarActive('daily_logs.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('logs') ?>
                 <span class="nav-text">บันทึกการปฏิบัติงาน</span>
             </a>
 
@@ -150,6 +174,7 @@ function sidebarActive($pages, $currentPage)
                 href="leave_records.php"
                 class="sidebar-link <?= sidebarActive('leave_records.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('leave') ?>
                 <span class="nav-text">ข้อมูลการลา</span>
             </a>
 
@@ -157,6 +182,7 @@ function sidebarActive($pages, $currentPage)
                 href="settings.php"
                 class="sidebar-link <?= sidebarActive('settings.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('settings') ?>
                 <span class="nav-text">ตั้งค่าระบบ</span>
             </a>
 
@@ -171,6 +197,7 @@ function sidebarActive($pages, $currentPage)
                 href="dashboard.php"
                 class="sidebar-link <?= sidebarActive('dashboard.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('dashboard') ?>
                 <span class="nav-text">หน้าหลัก</span>
             </a>
 
@@ -178,6 +205,7 @@ function sidebarActive($pages, $currentPage)
                 href="students.php"
                 class="sidebar-link <?= sidebarActive('students.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('students') ?>
                 <span class="nav-text">ข้อมูลนักศึกษาฝึกงาน</span>
             </a>
 
@@ -185,6 +213,7 @@ function sidebarActive($pages, $currentPage)
                 href="attendance.php"
                 class="sidebar-link <?= sidebarActive('attendance.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('attendance') ?>
                 <span class="nav-text">บันทึกเวลาเข้า-ออก</span>
             </a>
 
@@ -192,6 +221,7 @@ function sidebarActive($pages, $currentPage)
                 href="daily_logs.php"
                 class="sidebar-link <?= sidebarActive('daily_logs.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('logs') ?>
                 <span class="nav-text">บันทึกการปฏิบัติงาน</span>
             </a>
 
@@ -199,6 +229,7 @@ function sidebarActive($pages, $currentPage)
                 href="leave_records.php"
                 class="sidebar-link <?= sidebarActive('leave_records.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('leave') ?>
                 <span class="nav-text">ข้อมูลการลา</span>
             </a>
 
@@ -213,6 +244,7 @@ function sidebarActive($pages, $currentPage)
                 href="dashboard.php"
                 class="sidebar-link <?= sidebarActive('dashboard.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('dashboard') ?>
                 <span class="nav-text">หน้าหลัก</span>
             </a>
 
@@ -220,6 +252,7 @@ function sidebarActive($pages, $currentPage)
                 href="attendance.php"
                 class="sidebar-link <?= sidebarActive('attendance.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('attendance') ?>
                 <span class="nav-text">บันทึกเวลาเข้า-ออก</span>
             </a>
 
@@ -227,6 +260,7 @@ function sidebarActive($pages, $currentPage)
                 href="daily_logs.php"
                 class="sidebar-link <?= sidebarActive('daily_logs.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('logs') ?>
                 <span class="nav-text">บันทึกการปฏิบัติงาน</span>
             </a>
 
@@ -234,6 +268,7 @@ function sidebarActive($pages, $currentPage)
                 href="leave_records.php"
                 class="sidebar-link <?= sidebarActive('leave_records.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('leave') ?>
                 <span class="nav-text">บันทึกการลา</span>
             </a>
 
@@ -241,6 +276,7 @@ function sidebarActive($pages, $currentPage)
                 href="internship_history.php"
                 class="sidebar-link <?= sidebarActive('internship_history.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('history') ?>
                 <span class="nav-text">ประวัติการฝึกงาน</span>
             </a>
 
@@ -248,6 +284,7 @@ function sidebarActive($pages, $currentPage)
                 href="profile.php"
                 class="sidebar-link <?= sidebarActive('profile.php', $currentPage) ?>"
             >
+                <?= sidebarIcon('profile') ?>
                 <span class="nav-text">ข้อมูลส่วนตัว</span>
             </a>
 
@@ -275,6 +312,7 @@ function sidebarActive($pages, $currentPage)
             >
 
             <button type="submit" class="sidebar-logout">
+                <?= sidebarIcon('logout') ?>
                 <span class="nav-text">ออกจากระบบ</span>
             </button>
 

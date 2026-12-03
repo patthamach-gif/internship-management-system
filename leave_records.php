@@ -107,7 +107,7 @@ try {
         $studentId = (int)$student['student_id'];
     }
 
-    // เจ้าหน้าที่: เห็นเฉพาะคำขอลาของนักศึกษาในแผนกตนเอง (ดูอย่างเดียว ไม่สามารถพิจารณาได้)
+    // เจ้าหน้าที่: เห็นเฉพาะคำขอลาของนักศึกษาในแผนกตนเอง และอนุมัติ/ไม่อนุมัติได้
     $staffDeptId = 0;
     if ($role === 'Staff') {
         $deptStmt = $pdo->prepare('SELECT department_id FROM users WHERE user_id = :user_id LIMIT 1');
@@ -269,6 +269,108 @@ try {
             }
         }
 
+        // ผู้ดูแลระบบ: แก้ไขข้อมูลคำขอลา + ใส่ความเห็นได้จริง
+        if ($action === 'admin_update_leave') {
+            if ($role !== 'Admin') {
+                http_response_code(403);
+                exit('ไม่มีสิทธิ์ดำเนินการ');
+            }
+
+            $leaveId = filter_var($_POST['leave_id'] ?? null, FILTER_VALIDATE_INT);
+            $leaveDate = trim((string)($_POST['leave_date'] ?? ''));
+            $leaveType = trim((string)($_POST['leave_type'] ?? ''));
+            $reason = trim((string)($_POST['reason'] ?? ''));
+            $newStatus = trim((string)($_POST['leave_status'] ?? ''));
+            $reviewNote = trim((string)($_POST['review_note'] ?? ''));
+            $backQuery = (string)($_POST['back_query'] ?? '');
+
+            if (!$leaveId || $leaveId < 1) redirectWithFlash('error', 'รหัสคำขอลาไม่ถูกต้อง', $backQuery);
+            if (!validYmd($leaveDate)) redirectWithFlash('error', 'กรุณาเลือกวันที่ลาให้ถูกต้อง', $backQuery);
+            if (!in_array($leaveType, ['ลาป่วย', 'ลากิจ', 'อื่น ๆ'], true)) {
+                redirectWithFlash('error', 'ประเภทการลาไม่ถูกต้อง', $backQuery);
+            }
+            if (!in_array($newStatus, ['รออนุมัติ', 'อนุมัติ', 'ไม่อนุมัติ'], true)) {
+                redirectWithFlash('error', 'สถานะไม่ถูกต้อง', $backQuery);
+            }
+            if ($reason === '' || mb_strlen($reason, 'UTF-8') > 2000) {
+                redirectWithFlash('error', 'กรุณาระบุเหตุผลการลา (ไม่เกิน 2,000 ตัวอักษร)', $backQuery);
+            }
+            if (mb_strlen($reviewNote, 'UTF-8') > 2000) {
+                redirectWithFlash('error', 'ความเห็นต้องไม่เกิน 2,000 ตัวอักษร', $backQuery);
+            }
+
+            try {
+                $pdo->beginTransaction();
+
+                $curStmt = $pdo->prepare(
+                    'SELECT leave_id, student_id, leave_status, reviewed_by, reviewed_at, review_note
+                     FROM leave_records WHERE leave_id = :leave_id FOR UPDATE'
+                );
+                $curStmt->execute(['leave_id' => $leaveId]);
+                $cur = $curStmt->fetch(PDO::FETCH_ASSOC);
+                if (!$cur) {
+                    throw new RuntimeException('ไม่พบคำขอลาที่ต้องการแก้ไข');
+                }
+
+                // วันที่ลาซ้ำกับคำขออื่นของนักศึกษาคนเดียวกัน
+                if ($newStatus !== 'ไม่อนุมัติ') {
+                    $dupStmt = $pdo->prepare(
+                        "SELECT leave_id FROM leave_records
+                         WHERE student_id = :student_id AND leave_date = :leave_date
+                           AND leave_id <> :leave_id
+                           AND leave_status IN ('รออนุมัติ', 'อนุมัติ') LIMIT 1"
+                    );
+                    $dupStmt->execute([
+                        'student_id' => $cur['student_id'],
+                        'leave_date' => $leaveDate,
+                        'leave_id' => $leaveId
+                    ]);
+                    if ($dupStmt->fetchColumn()) {
+                        throw new RuntimeException('วันที่เลือกมีคำขอลาอื่นที่รออนุมัติหรือได้รับอนุมัติแล้ว');
+                    }
+                }
+
+                // รออนุมัติ = ยังไม่มีผู้พิจารณา, อื่น ๆ = บันทึกผู้พิจารณาล่าสุด
+                $noteValue = $reviewNote !== '' ? $reviewNote : null;
+                if ($newStatus === 'รออนุมัติ') {
+                    $reviewedBy = null;
+                    $reviewedAt = null;
+                } else {
+                    $changed = ($cur['leave_status'] !== $newStatus)
+                        || ((string)$cur['review_note'] !== $reviewNote)
+                        || empty($cur['reviewed_at']);
+                    $reviewedBy = $changed ? $userId : $cur['reviewed_by'];
+                    $reviewedAt = $changed ? date('Y-m-d H:i:s') : $cur['reviewed_at'];
+                }
+
+                $upd = $pdo->prepare(
+                    'UPDATE leave_records
+                     SET leave_date = :leave_date, leave_type = :leave_type, reason = :reason,
+                         leave_status = :leave_status, reviewed_by = :reviewed_by,
+                         reviewed_at = :reviewed_at, review_note = :review_note
+                     WHERE leave_id = :leave_id'
+                );
+                $upd->execute([
+                    'leave_date' => $leaveDate,
+                    'leave_type' => $leaveType,
+                    'reason' => $reason,
+                    'leave_status' => $newStatus,
+                    'reviewed_by' => $reviewedBy,
+                    'reviewed_at' => $reviewedAt,
+                    'review_note' => $noteValue,
+                    'leave_id' => $leaveId
+                ]);
+
+                $pdo->commit();
+                redirectWithFlash('success', 'บันทึกการแก้ไขคำขอลาเรียบร้อยแล้ว', $backQuery);
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                if ($e instanceof RuntimeException) redirectWithFlash('error', $e->getMessage(), $backQuery);
+                error_log('Leave admin update error: ' . $e->getMessage());
+                redirectWithFlash('error', 'ไม่สามารถบันทึกการแก้ไขได้ กรุณาลองใหม่', $backQuery);
+            }
+        }
+
         redirectWithFlash('error', 'ไม่พบคำสั่งที่ต้องการดำเนินการ');
     }
 
@@ -384,18 +486,18 @@ $pageUrl = static function (int $p) use ($queryString): string {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ประวัติการลา</title>
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=31">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
 body{background:#f7f8fa;font-family:'Prompt',sans-serif}
-.leave-page{--ink:#1f2937;--ink2:#4b5563;--muted:#8a93a3;--line:#eceef2;--blue:#3b5bdb;width:100%;max-width:1500px;margin:0 auto;color:var(--ink);font-family:'Prompt',sans-serif}
+.leave-page{--ink:#1f2937;--ink2:#4b5563;--muted:#8a93a3;--line:#eceef2;--blue:#2877b9;width:100%;max-width:1500px;margin:0 auto;color:var(--ink);font-family:'Prompt',sans-serif}
 .leave-page *{font-family:'Prompt',sans-serif;box-sizing:border-box}
 .panel{margin-bottom:20px;padding:24px 26px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
 .panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:17px}
 .panel-heading h2{margin:0;color:var(--ink);font-size:16px;font-weight:600}.panel-heading p{margin:3px 0 0;color:var(--muted);font-size:12px}
-.count-pill{padding:5px 12px;border-radius:20px;color:#3b5bdb;background:#eef2ff;font-size:14px;font-weight:500;white-space:nowrap}
+.count-pill{padding:5px 12px;border-radius:20px;color:#2877b9;background:#eaf3fc;font-size:14px;font-weight:500;white-space:nowrap}
 .count-pill b{font-weight:700;font-size:15px}
 .alert{padding:12px 15px;margin-bottom:17px;border-radius:10px;font-size:13px;line-height:1.65}
 .alert.success{color:#167345;background:#ecfdf3;border:1px solid #c9f0d8}.alert.error{color:#b42318;background:#fff1f1;border:1px solid #ffd4d4}
@@ -410,10 +512,10 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
 .btn-primary:hover{background:linear-gradient(110deg,#102b4d,#2168a8)}
 .btn-success{color:#fff;background:#16834a}.btn-danger{color:#fff;background:#c23b3b}
 .btn-light{color:#315778;background:#eaf3fc;border:1px solid #dce8f5}.btn-light:hover{background:#dcecff}
-.filter-grid{display:grid;grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr)) auto;gap:12px;align-items:end;margin-bottom:22px}
+.filter-grid{display:grid;grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr)) auto;gap:12px;align-items:end;margin-bottom:20px}
 .filter-grid .form-group{min-width:0}.filter-grid .form-group label{margin-bottom:7px;white-space:nowrap}
 .filter-grid .form-control{height:42px;min-height:42px;font-size:14px;border-radius:10px;background:#fff}
-.filter-actions label{visibility:hidden}.filter-btns{display:flex;gap:8px;white-space:nowrap}.filter-btns .btn{height:43px!important;min-height:43px;margin:0!important;padding:0 22px;border:1px solid #3b5bdb;border-radius:10px;font-size:14px;line-height:1;box-sizing:border-box;box-shadow:none!important;transform:none!important;transition:background .15s}.filter-btns .btn-primary{color:#fff;background:#3b5bdb}.filter-btns .btn-primary:hover{background:#3351c4;transform:none!important;box-shadow:none!important}.filter-btns .btn-light{color:#4b5563;background:#fff;border-color:#e1e4ea}.filter-btns .btn-light:hover{background:#f7f8fa}
+.filter-actions label{visibility:hidden}.filter-btns{display:flex;gap:8px;white-space:nowrap}.filter-btns .btn{height:43px!important;min-height:43px;margin:0!important;padding:0 22px;border:1px solid #2877b9;border-radius:10px;font-size:14px;line-height:1;box-sizing:border-box;box-shadow:none!important;transform:none!important;transition:background .15s}.filter-btns .btn-primary{color:#fff;background:#2877b9}.filter-btns .btn-primary:hover{background:#1f6aa8;transform:none!important;box-shadow:none!important}.filter-btns .btn-light{color:#4b5563;background:#fff;border-color:#e1e4ea}.filter-btns .btn-light:hover{background:#f7f8fa}
 .table-wrap{width:100%;overflow-x:auto}
 .pager{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-top:16px;padding-top:16px;border-top:1px solid #f2f4f7;font-size:13px;color:var(--muted)}
 .pager-nav{display:flex;align-items:center;gap:8px}
@@ -429,19 +531,41 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
 .badge{display:inline-flex;align-items:center;padding:5px 10px;border-radius:30px;font-size:11px;font-weight:500;white-space:nowrap}
 .badge.pending{color:#a15a08;background:#fff3dc}.badge.approved{color:#14743a;background:#e8f8ee}.badge.rejected{color:#b42318;background:#fff0f0}
 .empty-state{padding:40px 16px!important;text-align:center;color:var(--muted)!important}
-.review-open{height:34px;padding:0 16px}.review-dialog{width:min(480px,calc(100vw - 32px));padding:0;border:0;border-radius:16px;color:#1f2937;background:#fff;box-shadow:0 24px 60px rgba(16,24,40,.28)}.review-dialog::backdrop{background:rgba(15,30,50,.5);backdrop-filter:blur(2px)}.review-dialog form{padding:22px 24px 20px}.rv-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}.rv-head h3{margin:0;font-size:17px;font-weight:600;color:#172b45}.rv-head p{margin:4px 0 0;font-size:12px;color:#8a93a3}.rv-close{width:32px;height:32px;border:0;border-radius:50%;background:#f1f4f8;color:#526174;font-size:20px;line-height:1;cursor:pointer}.rv-close:hover{background:#e3eaf2}.rv-info{padding:14px 16px;margin-bottom:16px;background:#f6f9fd;border:1px solid #e3eaf2;border-radius:12px}.rv-who strong{display:block;font-size:14px;font-weight:600;color:#172b45}.rv-who span{display:block;margin-top:2px;font-size:12px;color:#6b7788}.rv-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0;padding:12px 0;border-top:1px solid #e3eaf2;border-bottom:1px solid #e3eaf2}.rv-info small{display:block;margin-bottom:3px;font-size:11px;color:#8a93a3}.rv-info b{font-size:13px;font-weight:500;color:#26364a}.rv-reason p{margin:0;max-height:110px;overflow:auto;font-size:13px;line-height:1.6;color:#26364a;white-space:pre-wrap;overflow-wrap:anywhere}.rv-note{display:block;margin-bottom:7px;font-size:12px;font-weight:500;color:#34445a}.rv-note em{font-style:normal;color:#8a93a3;font-weight:400}.review-dialog textarea{min-height:84px;resize:vertical}.rv-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.rv-actions .btn{height:40px;padding:0 20px}@media(max-width:480px){.rv-actions{flex-wrap:wrap}.rv-actions .btn{flex:1 1 100%}}
+.review-open,.manage-open{height:34px;padding:0 16px}.review-dialog.manage-dialog{width:min(560px,calc(100vw - 32px))}.manage-dialog .form-grid{margin-top:2px}.review-dialog{width:min(480px,calc(100vw - 32px));padding:0;border:0;border-radius:16px;color:#1f2937;background:#fff;box-shadow:0 24px 60px rgba(16,24,40,.28)}.review-dialog::backdrop{background:rgba(15,30,50,.5);backdrop-filter:blur(2px)}.review-dialog form{padding:22px 24px 20px}.rv-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}.rv-head h3{margin:0;font-size:17px;font-weight:600;color:#172b45}.rv-head p{margin:4px 0 0;font-size:12px;color:#8a93a3}.rv-close{width:32px;height:32px;border:0;border-radius:50%;background:#f1f4f8;color:#526174;font-size:20px;line-height:1;cursor:pointer}.rv-close:hover{background:#e3eaf2}.rv-info{padding:14px 16px;margin-bottom:16px;background:#f6f9fd;border:1px solid #e3eaf2;border-radius:12px}.rv-who strong{display:block;font-size:14px;font-weight:600;color:#172b45}.rv-who span{display:block;margin-top:2px;font-size:12px;color:#6b7788}.rv-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0;padding:12px 0;border-top:1px solid #e3eaf2;border-bottom:1px solid #e3eaf2}.rv-info small{display:block;margin-bottom:3px;font-size:11px;color:#8a93a3}.rv-info b{font-size:13px;font-weight:500;color:#26364a}.rv-reason p{margin:0;max-height:110px;overflow:auto;font-size:13px;line-height:1.6;color:#26364a;white-space:pre-wrap;overflow-wrap:anywhere}.rv-note{display:block;margin-bottom:7px;font-size:12px;font-weight:500;color:#34445a}.rv-note em{font-style:normal;color:#8a93a3;font-weight:400}.review-dialog textarea{min-height:84px;resize:vertical}.rv-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.rv-actions .btn{height:40px;padding:0 20px}@media(max-width:480px){.rv-actions{flex-wrap:wrap}.rv-actions .btn{flex:1 1 100%}}
 .mobile-menu-button{display:none;position:fixed;z-index:1100;top:14px;left:14px;width:42px;height:42px;border:0;border-radius:11px;color:#fff;background:#174b7b;box-shadow:0 4px 14px rgba(16,43,77,.2);font-size:20px}
 @media(max-width:1250px){.filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.filter-actions{grid-column:auto}}
 @media(max-width:900px){.main{margin-left:0;padding:76px 18px 25px}.mobile-menu-button{display:block}}
 @media(max-width:900px){.filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.panel{padding:18px 14px}.form-grid,.filter-grid{grid-template-columns:1fr}.form-group.full{grid-column:auto}.panel-heading{align-items:flex-start}.filter-actions{grid-column:auto}}
 /* ปุ่มค้นหา / ล้างค่า — แพทเทินเดียวกันทุกหน้า (ขนาด 96 x 42 px เท่ากัน) */
-.filter-btn{box-sizing:border-box;width:96px;min-width:96px;height:42px;min-height:42px;padding:0;margin:0;border:1px solid #3b5bdb;border-radius:10px;background:#3b5bdb;color:#fff;font-family:'Prompt',sans-serif;font-size:14px;font-weight:500;line-height:1;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer;box-shadow:none;transform:none;transition:background .15s}
-.filter-btn:hover{background:#3351c4;box-shadow:none;transform:none}
+.filter-btn{box-sizing:border-box;width:96px;min-width:96px;height:42px;min-height:42px;padding:0;margin:0;border:1px solid #2877b9;border-radius:10px;background:#2877b9;color:#fff;font-family:'Prompt',sans-serif;font-size:14px;font-weight:500;line-height:1;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer;box-shadow:none;transform:none;transition:background .15s}
+.filter-btn:hover{background:#1f6aa8;box-shadow:none;transform:none}
 .filter-btn.filter-btn-reset{background:#fff;border-color:#e1e4ea;color:#4b5563}
 .filter-btn.filter-btn-reset:hover{background:#f7f8fa}
 /* จัดข้อความทุกคอลัมน์ในตาราง (หัวตารางและข้อมูล) ให้อยู่กึ่งกลาง */
 .leave-page th,.leave-page td{text-align:center}
+/* ตัด margin-bottom ของ .form-group (style.css) ที่ทำให้ช่องกรองห่างตารางเกิน: ระยะรวมเหลือ 20px เท่าทุกหน้า */
+.filter-grid .form-group{margin-bottom:0}
+/* ปุ่มไอคอนแก้ไข */
+.btn.icon-btn{width:38px;min-width:38px;height:38px;padding:0;border-radius:10px;color:#fff;background:linear-gradient(135deg,#ff9f1c,#f07a0a);border:0;box-shadow:0 3px 8px rgba(240,122,10,.38)}
+.btn.icon-btn:hover{background:linear-gradient(135deg,#f58f0c,#d96a00);transform:translateY(-1px);box-shadow:0 5px 12px rgba(240,122,10,.5)}
+.btn.icon-btn svg{display:block;width:19px;height:19px;stroke-width:2.2}
+/* หน้าต่างแก้ไขคำขอลา: กระชับ สมดุล พอดีหน้าจอ */
+.review-dialog.manage-dialog{width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 24px)}
+.manage-dialog form{padding:18px 22px 18px}
+.manage-dialog .rv-head{margin-bottom:12px}
+.manage-dialog .rv-head h3{font-size:16px}
+.manage-dialog .rv-info{padding:9px 14px;margin-bottom:12px}
+.manage-dialog .form-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 12px;margin-top:0}
+.manage-dialog .form-group,.manage-dialog .form-group.full{margin:0}
+.manage-dialog .form-group label{margin-bottom:5px}
+.manage-dialog .form-control{height:38px;padding:7px 10px}
+.manage-dialog textarea.form-control{height:56px;min-height:56px;resize:none}
+.manage-dialog .rv-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.manage-dialog .rv-actions .btn{flex:0 0 auto;width:auto;min-width:96px;height:38px;padding:0 20px}
+.manage-dialog .rv-actions .btn-success{background:#16834a;box-shadow:0 3px 8px rgba(22,131,74,.28)}.manage-dialog .rv-actions .btn-success:hover{background:#126c3d}
+.manage-dialog .rv-actions .btn-light{color:#4b5563;background:#e5e7eb;border:1px solid #e5e7eb}.manage-dialog .rv-actions .btn-light:hover{background:#d1d5db;border-color:#d1d5db}
+@media(max-width:600px){.manage-dialog .form-grid{grid-template-columns:1fr}.manage-dialog .rv-actions .btn{flex:1 1 0}}
 </style>
 </head>
 <body>
@@ -453,7 +577,7 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
 <header class="dashboard-header">
     <div class="dashboard-heading">
         <h1>ประวัติการลา</h1>
-        <p>ระบบยื่นคำขอลาและตรวจสอบผลการพิจารณาของนักศึกษาฝึกงาน</p>
+        <p><?= $role === 'Admin' ? 'ตรวจสอบ แก้ไข และให้ความเห็นต่อคำขอลาของนักศึกษาฝึกงาน' : ($role === 'Staff' ? 'ดูและพิจารณาคำขอลาของนักศึกษาในแผนกของคุณ' : 'ระบบยื่นคำขอลาและตรวจสอบผลการพิจารณาของนักศึกษาฝึกงาน') ?></p>
     </div>
     <div class="dashboard-user">
         <div class="dashboard-user-icon">
@@ -470,11 +594,31 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
     </div>
 </header>
 
-<?php if (is_array($flash)): ?>
-<div class="alert <?= ($flash['type'] ?? '') === 'success' ? 'success' : 'error' ?>" role="alert"><?= h($flash['message'] ?? '') ?></div>
+<?php if (is_array($flash)): $__tt = (($flash['type'] ?? '') === 'success' ? 'success' : 'error'); $__ms = $__tt === 'success' ? 5000 : 7000; ?>
+<div class="app-toast-wrap" aria-live="polite">
+    <div class="app-toast <?= $__tt ?>" role="<?= $__tt === 'success' ? 'status' : 'alert' ?>" data-ms="<?= $__ms ?>">
+        <div class="app-toast-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><?php if ($__tt === 'success'): ?><path d="M5 12.5l4.5 4.5L19 7.5"/><?php else: ?><path d="M12 8v5"/><path d="M12 16.5v.01"/><circle cx="12" cy="12" r="9"/><?php endif; ?></svg></div>
+        <div class="app-toast-text"><?= h(($flash['message'] ?? '')) ?></div>
+        <button type="button" class="app-toast-close" aria-label="ปิด">&times;</button>
+        <div class="app-toast-bar" style="animation-duration:<?= $__ms ?>ms"></div>
+    </div>
+</div>
+<script>
+(function () {
+    var t = document.querySelector('.app-toast');
+    if (!t) { return; }
+    function dismiss() {
+        if (t.classList.contains('hide')) { return; }
+        t.classList.add('hide');
+        setTimeout(function () { t.remove(); }, 260);
+    }
+    t.querySelector('.app-toast-close').addEventListener('click', dismiss);
+    setTimeout(dismiss, parseInt(t.dataset.ms, 10));
+})();
+</script>
 <?php endif; ?>
 
-<?php if ($role === 'Admin'): ?>
+<?php if ($role !== 'Student'): ?>
 <section class="dashboard-stats" aria-label="สรุปข้อมูลการลา">
     <article class="stat-card"><div class="stat-icon blue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg></div><div class="stat-info"><span>คำขอลาทั้งหมด</span><strong><?= number_format((int)($stats['total'] ?? 0)) ?> <small class="stat-unit">รายการ</small></strong></div></article>
     <article class="stat-card"><div class="stat-icon orange"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><div class="stat-info"><span>รออนุมัติ</span><strong><?= number_format((int)($stats['pending'] ?? 0)) ?> <small class="stat-unit">รายการ</small></strong></div></article>
@@ -511,7 +655,7 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
         <div><h2>ประวัติการลา</h2></div>
         <span class="count-pill"><b><?= number_format($totalRows) ?></b> รายการ</span>
     </div>
-    <form method="get" action="leave_records.php">
+    <form method="get" action="leave_records.php" id="filterForm">
         <div class="filter-grid">
             <div class="form-group"><label for="q">ค้นหานักศึกษา</label><input class="form-control" type="search" id="q" name="q" value="<?= h($search) ?>" placeholder="พิมพ์ชื่อนักศึกษา"></div>
             <div class="form-group"><label for="type">ประเภทการลา</label><select class="form-control" id="type" name="type"><option value="">ทุกประเภท</option><?php foreach ($validTypes as $type): ?><option value="<?= h($type) ?>" <?= $filterType === $type ? 'selected' : '' ?>><?= h($type) ?></option><?php endforeach; ?></select></div>
@@ -527,7 +671,7 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
             <th>ลำดับ</th>
             <th>ชื่อ-สกุล</th><th>หน่วยงาน</th>
             <th>วันที่ลา</th><th>ประเภท</th><th>เหตุผล</th><th>สถานะ</th>
-            <th>ผู้พิจารณา / วันที่พิจารณา</th><th>ดำเนินการ</th>
+            <th>ผู้พิจารณา / วันที่พิจารณา</th><th>จัดการ</th>
         </tr></thead>
         <tbody>
         <?php if (!$leaveRows): ?>
@@ -544,7 +688,17 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
                 <?php if ($role !== 'Student'): ?>
                 <td><?= h($row['reviewer_name'] ?: '-') ?><span class="sub-text"><?= h($row['reviewed_at'] ?: 'ยังไม่พิจารณา') ?></span><?php if (!empty($row['review_note'])): ?><span class="sub-text">หมายเหตุ: <?= h($row['review_note']) ?></span><?php endif; ?></td>
                 <td>
-                    <?php if ($row['leave_status'] === 'รออนุมัติ'): ?>
+                    <?php if ($role === 'Admin'): ?>
+                    <button type="button" class="btn btn-light manage-open icon-btn" title="แก้ไข / ความเห็น" aria-label="แก้ไข / ความเห็น"
+                        data-id="<?= (int)$row['leave_id'] ?>"
+                        data-name="<?= h($row['student_name']) ?>"
+                        data-dept="<?= h($row['department_name'] ?: '-') ?>"
+                        data-date="<?= h($row['leave_date']) ?>"
+                        data-type="<?= h($row['leave_type']) ?>"
+                        data-status="<?= h($row['leave_status']) ?>"
+                        data-reason="<?= h($row['reason']) ?>"
+                        data-note="<?= h($row['review_note'] ?? '') ?>"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+                    <?php elseif ($row['leave_status'] === 'รออนุมัติ'): ?>
                     <button type="button" class="btn btn-light review-open" data-id="<?= (int)$row['leave_id'] ?>" data-name="<?= h($row['student_name']) ?>" data-dept="<?= h($row['department_name'] ?: '-') ?>" data-date="<?= h(thaiDate($row['leave_date'])) ?>" data-type="<?= h($row['leave_type']) ?>" data-reason="<?= h($row['reason']) ?>">พิจารณา</button>
                     <?php else: ?><span class="sub-text">พิจารณาแล้ว</span><?php endif; ?>
                 </td>
@@ -569,6 +723,35 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
         </div>
     </div>
 </section>
+<?php if ($role === 'Admin'): ?>
+<dialog class="review-dialog manage-dialog" id="manageDialog" aria-labelledby="manageTitle">
+    <form method="post" action="leave_records.php" id="manageForm">
+        <input type="hidden" name="csrf_token" value="<?= h($csrfToken) ?>">
+        <input type="hidden" name="action" value="admin_update_leave">
+        <input type="hidden" name="back_query" value="<?= h($queryString) ?>">
+        <input type="hidden" name="leave_id" id="mgId" value="">
+        <div class="rv-head">
+            <div><h3 id="manageTitle">แก้ไขคำขอลา</h3><p>แก้ไขรายละเอียด เปลี่ยนสถานะ และใส่ความเห็นของผู้ดูแลระบบ</p></div>
+            <button type="button" class="rv-close" id="mgClose" aria-label="ปิด">&times;</button>
+        </div>
+        <div class="rv-info">
+            <div class="rv-who"><strong id="mgName"></strong><span id="mgDept"></span></div>
+        </div>
+        <div class="form-grid">
+            <div class="form-group"><label for="mgDate">วันที่ลา</label><input class="form-control" type="date" id="mgDate" name="leave_date" required></div>
+            <div class="form-group"><label for="mgType">ประเภทการลา</label><select class="form-control" id="mgType" name="leave_type" required><option value="ลาป่วย">ลาป่วย</option><option value="ลากิจ">ลากิจ</option><option value="อื่น ๆ">อื่น ๆ</option></select></div>
+            <div class="form-group"><label for="mgStatus">สถานะ</label><select class="form-control" id="mgStatus" name="leave_status" required><option value="รออนุมัติ">รออนุมัติ</option><option value="อนุมัติ">อนุมัติ</option><option value="ไม่อนุมัติ">ไม่อนุมัติ</option></select></div>
+            <div class="form-group full"><label for="mgReason">เหตุผลการลา</label><textarea class="form-control" id="mgReason" name="reason" maxlength="2000" required></textarea></div>
+            <div class="form-group full"><label for="mgNote">ความเห็นของผู้ดูแลระบบ <span class="form-hint" style="display:inline">(นักศึกษาจะเห็นความเห็นนี้)</span></label><textarea class="form-control" id="mgNote" name="review_note" maxlength="2000" placeholder="ระบุความเห็น / หมายเหตุ..."></textarea></div>
+        </div>
+        <div class="rv-actions">
+            <button type="button" class="btn btn-light" id="mgCancel">ยกเลิก</button>
+            <button type="submit" class="btn btn-success">บันทึกการแก้ไข</button>
+        </div>
+    </form>
+</dialog>
+<?php endif; ?>
+<?php if ($role === 'Staff'): ?>
 <dialog class="review-dialog" id="reviewDialog" aria-labelledby="reviewTitle">
     <form method="post" action="leave_records.php<?= $queryString !== '' ? '?' . h($queryString) : '' ?>" id="reviewForm">
         <input type="hidden" name="csrf_token" value="<?= h($csrfToken) ?>">
@@ -596,6 +779,7 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
     </form>
 </dialog>
 <?php endif; ?>
+<?php endif; ?>
 </div>
 </main>
 </div>
@@ -616,6 +800,24 @@ body{background:#f7f8fa;font-family:'Prompt',sans-serif}
 </script>
 <script>
 (function(){
+const md=document.getElementById('manageDialog');
+if(!md||typeof md.showModal!=='function')return;
+const g=id=>document.getElementById(id);
+document.querySelectorAll('.manage-open').forEach(b=>b.addEventListener('click',()=>{
+g('mgId').value=b.dataset.id;g('mgName').textContent=b.dataset.name;g('mgDept').textContent=b.dataset.dept;
+g('mgDate').value=b.dataset.date;g('mgType').value=b.dataset.type;g('mgStatus').value=b.dataset.status;
+g('mgReason').value=b.dataset.reason;g('mgNote').value=b.dataset.note;md.showModal();
+}));
+const closeM=()=>md.close();
+g('mgClose').addEventListener('click',closeM);g('mgCancel').addEventListener('click',closeM);
+md.addEventListener('click',e=>{if(e.target===md)closeM();});
+g('manageForm').addEventListener('submit',e=>{
+if(!confirm('บันทึกการแก้ไขคำขอลาของ '+g('mgName').textContent+' ใช่หรือไม่?'))e.preventDefault();
+});
+})();
+</script>
+<script>
+(function(){
 const dlg=document.getElementById('reviewDialog');
 if(!dlg||typeof dlg.showModal!=='function')return;
 const f=id=>document.getElementById(id);
@@ -631,6 +833,38 @@ f('reviewForm').addEventListener('submit',e=>{
 const d=e.submitter?e.submitter.value:'';
 if(!confirm('ยืนยัน'+d+'คำขอลาของ '+f('rvName').textContent+' ใช่หรือไม่?'))e.preventDefault();
 });
+})();
+</script>
+<script>
+(function(){
+const form=document.getElementById('filterForm');
+if(!form)return;
+const q=document.getElementById('q'),from=document.getElementById('date_from'),to=document.getElementById('date_to');
+const msg='กรุณาเลือกวันที่ให้ครบทั้งวันเริ่มและวันสิ้นสุด';
+const go=()=>{
+try{sessionStorage.setItem('leaveFocusQ',document.activeElement===q?'1':'');}catch(e){}
+form.submit();
+};
+let timer;
+q.addEventListener('input',e=>{if(e.isComposing)return;clearTimeout(timer);timer=setTimeout(go,450);});
+form.querySelectorAll('select').forEach(el=>el.addEventListener('change',go));
+const sync=()=>{to.min=from.value||'';from.max=to.value||'';from.setCustomValidity('');to.setCustomValidity('');};
+const dateChange=()=>{sync();const a=from.value,b=to.value;if((a&&b)||(!a&&!b))go();};
+from.addEventListener('change',dateChange);
+to.addEventListener('change',dateChange);
+sync();
+/* กด Enter / ปุ่มค้นหา ขณะใส่วันที่ไม่ครบ ให้แจ้งเตือนแทน */
+form.addEventListener('submit',e=>{
+const a=from.value,b=to.value;
+if(!!a!==!!b){e.preventDefault();(a?to:from).setCustomValidity(msg);(a?to:from).reportValidity();}
+});
+/* คืนตำแหน่งเคอร์เซอร์ในช่องค้นหาหลังโหลดใหม่ */
+try{
+if(sessionStorage.getItem('leaveFocusQ')==='1'){
+sessionStorage.removeItem('leaveFocusQ');
+q.focus();const n=q.value.length;q.setSelectionRange(n,n);
+}
+}catch(e){}
 })();
 </script>
 </body>

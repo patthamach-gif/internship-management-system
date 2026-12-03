@@ -1,4 +1,3 @@
-
 <?php
 session_start();
 date_default_timezone_set('Asia/Bangkok');
@@ -72,10 +71,11 @@ function statusClass($status): string
     return 'cancelled';
 }
 
-function redirectStudents($message = ''): void
+function redirectStudents($message = '', $type = 'error'): void
 {
     if ($message !== '') {
         $_SESSION['students_flash'] = $message;
+        $_SESSION['students_flash_type'] = $type === 'success' ? 'success' : 'error';
     }
 
     header('Location: students.php');
@@ -92,7 +92,8 @@ if (empty($_SESSION['students_csrf'])) {
 $csrf = $_SESSION['students_csrf'];
 
 $flash = $_SESSION['students_flash'] ?? '';
-unset($_SESSION['students_flash']);
+$flashType = $_SESSION['students_flash_type'] ?? 'error';
+unset($_SESSION['students_flash'], $_SESSION['students_flash_type']);
 
 $errors = [];
 
@@ -238,7 +239,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $pdo->commit();
 
-            redirectStudents('ลบข้อมูลนักศึกษาเรียบร้อยแล้ว');
+            redirectStudents('ลบข้อมูลนักศึกษาเรียบร้อยแล้ว', 'success');
 
         } catch (Throwable $e) {
 
@@ -404,7 +405,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $pdo->commit();
 
-                redirectStudents('บันทึกการแก้ไขข้อมูลเรียบร้อยแล้ว');
+                redirectStudents('บันทึกแล้ว', 'success');
 
             } catch (Throwable $e) {
 
@@ -716,7 +717,7 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 
 <title>ข้อมูลนักศึกษาฝึกงาน</title>
 
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=31">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -817,8 +818,8 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 .field input:focus,
 .field select:focus,
 .field textarea:focus {
-    border-color: #3b5bdb;
-    box-shadow: 0 0 0 3px rgba(59,91,219,.12);
+    border-color: #2877b9;
+    box-shadow: 0 0 0 3px rgba(40,119,185,.12);
 }
 
 .field input::placeholder {
@@ -854,13 +855,13 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 }
 
 .btn-primary {
-    background: #3b5bdb;
+    background: #2877b9;
     color: #fff;
-    border: 1px solid #3b5bdb;
+    border: 1px solid #2877b9;
 }
 
 .btn-primary:hover {
-    background: #3351c4;
+    background: #1f6aa8;
     color: #fff;
 }
 
@@ -882,9 +883,9 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
     min-height: 42px;
     padding: 0;
     margin: 0;
-    border: 1px solid #3b5bdb;
+    border: 1px solid #2877b9;
     border-radius: 10px;
-    background: #3b5bdb;
+    background: #2877b9;
     color: #fff;
     font-family: 'Prompt', sans-serif;
     font-size: 14px;
@@ -900,7 +901,7 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 }
 
 .filter-btn:hover {
-    background: #3351c4;
+    background: #1f6aa8;
 }
 
 .filter-btn.filter-btn-reset {
@@ -947,6 +948,11 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 ========================================= */
 .student-search-form {
     width: 100%;
+}
+
+/* เว้นระยะระหว่างฟอร์มค้นหากับตาราง (Admin) */
+.student-search-form:not(.is-staff) + .table-responsive {
+    margin-top: 20px;
 }
 
 .student-search-form.is-staff {
@@ -1043,7 +1049,7 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
     align-items: center;
     gap: 8px;
     background: #f0f4ff;
-    color: #3b5bdb;
+    color: #2877b9;
     padding: 6px 12px;
     border-radius: 20px;
     font-size: 13px;
@@ -1054,6 +1060,21 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
     font-size: 14px;
     font-weight: 700;
     color: inherit;
+}
+
+.count-chip.green {
+    background: #e8f8ee;
+    color: #14743a;
+}
+
+.count-chip.gray {
+    background: #eceff3;
+    color: #4b5563;
+}
+
+.count-chip.red {
+    background: #fff0f0;
+    color: #b42318;
 }
 
 .count-chip.green strong,
@@ -1120,7 +1141,7 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 }
 
 .student-name-link:hover {
-    color: #3b5bdb;
+    color: #2877b9;
 }
 
 .student-sub {
@@ -1179,8 +1200,8 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 }
 
 .action-icon {
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    height: 38px;
     border: 1px solid transparent;
     border-radius: 10px;
     display: inline-flex;
@@ -1192,15 +1213,28 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
     transition: .2s;
 }
 
+.action-edit svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.1;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
 .action-edit {
-    background: #eef2ff;
-    color: #3b5bdb;
-    border-color: #d9e1ff;
+    background: linear-gradient(135deg,#ff9f1c,#f07a0a);
+    color: #fff;
+    border-color: transparent;
+    box-shadow: 0 3px 8px rgba(240,122,10,.38);
 }
 
 .action-edit:hover {
-    background: #3b5bdb;
+    background: linear-gradient(135deg,#f58f0c,#d96a00);
     color: #fff;
+    transform: translateY(-1px);
+    box-shadow: 0 5px 12px rgba(240,122,10,.5);
 }
 
 .action-delete {
@@ -1265,8 +1299,8 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 
 .pagination-links .current {
     color: #fff;
-    background: #3b5bdb;
-    border-color: #3b5bdb;
+    background: #2877b9;
+    border-color: #2877b9;
 }
 
 .pagination-links .disabled {
@@ -1307,7 +1341,7 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
     flex-wrap: nowrap;
     justify-content: flex-end;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     padding-top: 16px;
     border-top: 1px solid #edf0f5;
     margin-top: 19px;
@@ -1315,26 +1349,47 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 
 .form-actions .btn-cancel,
 .form-actions .btn-save {
-    width: 160px;
-    min-width: 160px;
-    height: 40px;
-    min-height: 40px;
-    padding: 0 12px;
+    width: auto;
+    min-width: 96px;
+    height: 38px;
+    min-height: 38px;
+    padding: 0 20px;
     margin: 0;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
     justify-content: center;
     white-space: nowrap;
+    cursor: pointer;
+    text-decoration: none;
+    transition: background .15s;
 }
 
+/* ยกเลิก = เทา, บันทึก = เขียว (แพทเทินเดียวกับหน้าต่างในระบบบันทึกการปฏิบัติงาน) */
 .form-actions .btn-cancel {
-    background: #fff;
-    border: 1px solid #e1e4ea;
-    color: #526071;
+    background: #e5e7eb;
+    border: 1px solid #e5e7eb;
+    color: #4b5563;
+}
+
+.form-actions .btn-cancel:hover {
+    background: #d1d5db;
+    border-color: #d1d5db;
 }
 
 .form-actions .btn-save {
-    background: #3b5bdb;
-    border: 1px solid #3b5bdb;
+    background: #16834a;
+    border: 1px solid #16834a;
     color: #fff;
+    box-shadow: 0 3px 8px rgba(22,131,74,.28);
+}
+
+.form-actions .btn-save:hover {
+    background: #126c3d;
+    border-color: #126c3d;
 }
 
 /* =========================================
@@ -1701,11 +1756,29 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
 
             </header>
 
-            <?php if ($flash): ?>
-                <div class="form-alert success">
-                    <?= h($flash) ?>
-                </div>
-            <?php endif; ?>
+<?php if ($flash): $__tt = $flashType; $__ms = $__tt === 'success' ? 5000 : 7000; ?>
+<div class="app-toast-wrap" aria-live="polite">
+    <div class="app-toast <?= $__tt ?>" role="<?= $__tt === 'success' ? 'status' : 'alert' ?>" data-ms="<?= $__ms ?>">
+        <div class="app-toast-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><?php if ($__tt === 'success'): ?><path d="M5 12.5l4.5 4.5L19 7.5"/><?php else: ?><path d="M12 8v5"/><path d="M12 16.5v.01"/><circle cx="12" cy="12" r="9"/><?php endif; ?></svg></div>
+        <div class="app-toast-text"><?= h($flash) ?></div>
+        <button type="button" class="app-toast-close" aria-label="ปิด">&times;</button>
+        <div class="app-toast-bar" style="animation-duration:<?= $__ms ?>ms"></div>
+    </div>
+</div>
+<script>
+(function () {
+    var t = document.querySelector('.app-toast');
+    if (!t) { return; }
+    function dismiss() {
+        if (t.classList.contains('hide')) { return; }
+        t.classList.add('hide');
+        setTimeout(function () { t.remove(); }, 260);
+    }
+    t.querySelector('.app-toast-close').addEventListener('click', dismiss);
+    setTimeout(dismiss, parseInt(t.dataset.ms, 10));
+})();
+</script>
+<?php endif; ?>
 
             <?php if ($action === 'edit'): ?>
 
@@ -1840,12 +1913,10 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
                         <div class="form-actions">
 
                             <a href="students.php" class="btn-outline btn-cancel">
-                                <i class="fa-solid fa-xmark"></i>
                                 ยกเลิก
                             </a>
 
                             <button type="submit" class="btn-primary btn-save">
-                                <i class="fa-solid fa-floppy-disk"></i>
                                 บันทึกการแก้ไข
                             </button>
 
@@ -2107,7 +2178,7 @@ $imageVersion = $hasProfileImage ? filemtime($imagePath) : 0;
                                                     title="แก้ไขข้อมูล"
                                                     aria-label="แก้ไขข้อมูล"
                                                 >
-                                                    <i class="fa-solid fa-pen"></i>
+                                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
                                                 </a>
 
                                                 <button

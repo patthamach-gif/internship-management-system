@@ -516,7 +516,7 @@ $headerImageVersion = $hasHeaderImage ? filemtime($headerImagePath) : 0;
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ข้อมูลส่วนตัวนักศึกษา</title>
 
-    <link rel="stylesheet" href="style.css?v=25">
+    <link rel="stylesheet" href="style.css?v=31">
 
     <style>
         .profile-input:read-only {
@@ -720,7 +720,7 @@ $headerImageVersion = $hasHeaderImage ? filemtime($headerImagePath) : 0;
         <div class="pf-toast-wrap" id="pfToastWrap" aria-live="polite">
 
             <?php if ($success): ?>
-                <div class="pf-toast success" role="status" data-autohide="6000">
+                <div class="pf-toast success" role="status" data-autohide="5000">
                     <div class="pf-toast-icon">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
                     </div>
@@ -729,7 +729,7 @@ $headerImageVersion = $hasHeaderImage ? filemtime($headerImagePath) : 0;
                         <span><?= e($success) ?></span>
                     </div>
                     <button type="button" class="pf-toast-close" aria-label="ปิด">&times;</button>
-                    <div class="pf-toast-bar" style="animation-duration:6000ms"></div>
+                    <div class="pf-toast-bar" style="animation-duration:5000ms"></div>
                 </div>
             <?php endif; ?>
 

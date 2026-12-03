@@ -658,7 +658,7 @@ $showTo = min($page * $perPage, $totalRows);
 
 <title>ตั้งค่าระบบ</title>
 
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=31">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -676,7 +676,7 @@ body { background: #f7f8fa; }
 .set-modal-backdrop {
     --ink: #1f2937; --ink-2: #4b5563; --ink-3: #8a93a3;
     --line: #eceef2; --line-2: #f2f4f7; --bg: #f7f8fa;
-    --ac: #3b5bdb; --ac-hover: #3351c4; --ac-soft: #eef2ff;
+    --ac: #2877b9; --ac-hover: #1f6aa8; --ac-soft: #eaf3fc;
     --ok: #2f9e6b; --bad: #d1453b; --idle: #b7bdc8;
 }
 
@@ -714,7 +714,7 @@ body { background: #f7f8fa; }
     width: 24px; height: 24px; fill: none; stroke: currentColor;
     stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
 }
-.dashboard-stats .stat-icon.blue   { background: #eef2ff; color: #3b5bdb; }
+.dashboard-stats .stat-icon.blue   { background: #eaf3fc; color: #2877b9; }
 .dashboard-stats .stat-icon.green  { background: #e9f7f0; color: #2f9e6b; }
 .dashboard-stats .stat-icon.purple { background: #f3effd; color: #7a5ad0; }
 .dashboard-stats .stat-icon.orange { background: #fdf3e3; color: #c98216; }
@@ -800,6 +800,11 @@ body { background: #f7f8fa; }
 .set-btn-outline:hover { background: #f7f8fa; }
 .set-btn-danger { background: var(--bad); color: #fff; border: 1px solid var(--bad); }
 .set-btn-danger:hover { background: #b93a31; border-color: #b93a31; }
+/* ปุ่มในหน้าต่าง: แพทเทินเดียวกับทั้งระบบ (บันทึก = เขียว, ยกเลิก = เทา) */
+.set-modal-footer .set-btn-outline { background: #e5e7eb; border-color: #e5e7eb; color: #4b5563; }
+.set-modal-footer .set-btn-outline:hover { background: #d1d5db; border-color: #d1d5db; }
+.set-modal-footer .set-btn-primary { background: #16834a; border-color: #16834a; color: #fff; box-shadow: 0 3px 8px rgba(22,131,74,.28); }
+.set-modal-footer .set-btn-primary:hover { background: #126c3d; border-color: #126c3d; }
 
 /* ===== ฟอร์ม ===== */
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -811,7 +816,7 @@ body { background: #f7f8fa; }
 }
 .field input::placeholder { color: #a8afbb; }
 .field input:focus, .field select:focus {
-    border-color: var(--ac); box-shadow: 0 0 0 3px rgba(59, 91, 219, .12);
+    border-color: var(--ac); box-shadow: 0 0 0 3px rgba(40,119,185, .12);
 }
 .field input[readonly] { background: var(--bg); color: var(--ink-3); cursor: not-allowed; }
 .field-hint { display: block; color: var(--ink-3); font-size: 12px; line-height: 1.5; }
@@ -948,7 +953,7 @@ body { background: #f7f8fa; }
     background: #f7f9fd; color: var(--ink); font-family: 'Prompt', sans-serif; font-size: 14px; outline: none;
 }
 .usr-search input::placeholder { color: #a8afbb; }
-.usr-search input:focus { border-color: var(--ac); background: #fff; box-shadow: 0 0 0 3px rgba(59, 91, 219, .12); }
+.usr-search input:focus { border-color: var(--ac); background: #fff; box-shadow: 0 0 0 3px rgba(40,119,185, .12); }
 
 .usr-table-wrap { overflow-x: auto; border: 1px solid #dbe2f3; border-radius: 12px; }
 .usr-table { width: 100%; min-width: 900px; border-collapse: collapse; font-family: 'Prompt', sans-serif; }
@@ -979,11 +984,12 @@ body { background: #f7f8fa; }
 .usr-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .usr-actions form { margin: 0; }
 .usr-icon {
-    width: 34px; height: 34px; border: 1px solid transparent; border-radius: 9px;
-    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 13px; transition: .15s;
+    width: 38px; height: 38px; border: 1px solid transparent; border-radius: 10px;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 14px; transition: .2s;
 }
-.usr-icon-edit { background: #eef2ff; color: var(--ac); border-color: #d9e1ff; }
-.usr-icon-edit:hover { background: var(--ac); color: #fff; border-color: var(--ac); }
+.usr-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.usr-icon-edit { background: linear-gradient(135deg,#ff9f1c,#f07a0a); color: #fff; border-color: transparent; box-shadow: 0 3px 8px rgba(240,122,10,.38); }
+.usr-icon-edit:hover { background: linear-gradient(135deg,#f58f0c,#d96a00); color: #fff; transform: translateY(-1px); box-shadow: 0 5px 12px rgba(240,122,10,.5); }
 .usr-icon-off { background: #fef1f0; color: var(--bad); border-color: #f8d7d3; }
 .usr-icon-off:hover { background: var(--bad); color: #fff; border-color: var(--bad); }
 .usr-icon-on { background: #e9f7f0; color: #1f7a50; border-color: #d5efe2; }
@@ -1010,7 +1016,9 @@ body { background: #f7f8fa; }
 .set-tabpanel[hidden] { display: none; }
 
 /* ===== ตำแหน่งที่ทำงาน ===== */
-.loc-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: stretch; }
+.loc-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; gap: 16px 24px; align-items: stretch; }
+.loc-fields { grid-column: 1; grid-row: 1; }
+.loc-map-wrap { grid-column: 2; grid-row: 1 / span 2; }
 .loc-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .loc-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
 .loc-tools .set-btn { height: 36px; padding: 0 14px; font-size: 13px; }
@@ -1018,12 +1026,16 @@ body { background: #f7f8fa; }
 .loc-fields .field { min-width: 0; }
 .loc-fields input { width: 100%; min-width: 0; box-sizing: border-box; }
 .loc-map-wrap { min-width: 0; display: flex; flex-direction: column; }
-#locMap { flex: 1 1 auto; width: 100%; min-height: 400px; height: auto; border: 1px solid var(--line); border-radius: 12px; background: #eef1f6; z-index: 0; }
+#locMap { flex: 1 1 auto; width: 100%; min-height: clamp(300px, calc(100vh - 430px), 420px); height: auto; border: 1px solid var(--line); border-radius: 12px; background: #eef1f6; z-index: 0; }
 .loc-map-note { display: block; margin-top: 8px; color: var(--ink-3); font-size: 12.5px; }
-.loc-actions { display: flex; justify-content: flex-end; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line-2); }
-.loc-actions .set-btn { min-width: 130px; }
+/* ปุ่มบันทึกอยู่ใต้ช่องกรอก (คอลัมน์ซ้าย) เพื่อไม่ต้องเลื่อนหน้าจอ */
+.loc-actions { grid-column: 1; grid-row: 2; align-self: start; display: flex; justify-content: flex-start; }
+.loc-actions .set-btn { min-width: 150px; }
+.loc-actions .set-btn-primary { background: #16834a; border-color: #16834a; color: #fff; box-shadow: 0 3px 8px rgba(22,131,74,.28); }
+.loc-actions .set-btn-primary:hover { background: #126c3d; border-color: #126c3d; }
 @media (max-width: 850px) {
-    .loc-layout { grid-template-columns: 1fr; }
+    .loc-layout { grid-template-columns: 1fr; grid-template-rows: none; }
+    .loc-fields, .loc-map-wrap, .loc-actions { grid-column: auto; grid-row: auto; }
     #locMap { min-height: 320px; }
 }
 @media (max-width: 600px) {
@@ -1076,11 +1088,29 @@ body { background: #f7f8fa; }
 
             </header>
 
-            <?php if ($flash): ?>
-                <div class="set-alert <?= $flash['type'] === 'success' ? 'success' : '' ?>">
-                    <?= h($flash['text']) ?>
-                </div>
-            <?php endif; ?>
+<?php if ($flash): $__tt = ($flash['type'] === 'success' ? 'success' : 'error'); $__ms = $__tt === 'success' ? 5000 : 7000; ?>
+<div class="app-toast-wrap" aria-live="polite">
+    <div class="app-toast <?= $__tt ?>" role="<?= $__tt === 'success' ? 'status' : 'alert' ?>" data-ms="<?= $__ms ?>">
+        <div class="app-toast-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><?php if ($__tt === 'success'): ?><path d="M5 12.5l4.5 4.5L19 7.5"/><?php else: ?><path d="M12 8v5"/><path d="M12 16.5v.01"/><circle cx="12" cy="12" r="9"/><?php endif; ?></svg></div>
+        <div class="app-toast-text"><?= h($flash['text']) ?></div>
+        <button type="button" class="app-toast-close" aria-label="ปิด">&times;</button>
+        <div class="app-toast-bar" style="animation-duration:<?= $__ms ?>ms"></div>
+    </div>
+</div>
+<script>
+(function () {
+    var t = document.querySelector('.app-toast');
+    if (!t) { return; }
+    function dismiss() {
+        if (t.classList.contains('hide')) { return; }
+        t.classList.add('hide');
+        setTimeout(function () { t.remove(); }, 260);
+    }
+    t.querySelector('.app-toast-close').addEventListener('click', dismiss);
+    setTimeout(dismiss, parseInt(t.dataset.ms, 10));
+})();
+</script>
+<?php endif; ?>
 
             <nav class="set-tabs" role="tablist">
                 <button type="button" class="set-tab <?= $activeTab === 'users' ? 'active' : '' ?>" data-tab="users" role="tab">
@@ -1227,7 +1257,7 @@ body { background: #f7f8fa; }
                                                 title="แก้ไข"
                                                 data-user="<?= h($payload) ?>"
                                             >
-                                                <i class="fa-solid fa-pen"></i>
+                                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
                                             </button>
 
                                             <form
@@ -1364,12 +1394,12 @@ body { background: #f7f8fa; }
                                     <small class="loc-map-note" id="locMapNote">คลิกบนแผนที่หรือลากหมุดเพื่อเลือกตำแหน่ง</small>
                                 </div>
 
-                            </div>
+                                <div class="loc-actions">
+                                    <button type="submit" class="set-btn set-btn-primary">
+                                        <i class="fa-solid fa-floppy-disk"></i> บันทึกตำแหน่ง
+                                    </button>
+                                </div>
 
-                            <div class="loc-actions">
-                                <button type="submit" class="set-btn set-btn-primary">
-                                    <i class="fa-solid fa-floppy-disk"></i> บันทึกตำแหน่ง
-                                </button>
                             </div>
 
                         </form>
@@ -1501,7 +1531,7 @@ body { background: #f7f8fa; }
             <div class="set-modal-footer">
                 <button type="button" class="set-btn set-btn-outline" data-close>ยกเลิก</button>
                 <button type="submit" class="set-btn set-btn-primary">
-                    <i class="fa-solid fa-floppy-disk"></i> บันทึก
+                    <i class="fa-solid fa-floppy-disk"></i> <span id="userSaveLabel"><?= $modal === 'edit' ? 'บันทึกการแก้ไข' : 'บันทึก' ?></span>
                 </button>
             </div>
 
@@ -1597,6 +1627,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const edit = mode === 'edit';
 
         el.action.value = edit ? 'edit' : 'add';
+        document.getElementById('userSaveLabel').textContent = edit ? 'บันทึกการแก้ไข' : 'บันทึก';
         el.title.textContent = edit ? 'แก้ไขบัญชีเจ้าหน้าที่' : 'เพิ่มบัญชีเจ้าหน้าที่';
         el.sub.textContent = edit
             ? 'ปรับแผนก สถานะ หรือรีเซ็ตรหัสผ่าน'
@@ -1798,7 +1829,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const r = radiusMeters();
         if (r > 0) {
             if (!circle) {
-                circle = L.circle(p, { radius: r, color: '#3b5bdb', weight: 2, fillOpacity: .12 }).addTo(map);
+                circle = L.circle(p, { radius: r, color: '#2877b9', weight: 2, fillOpacity: .12 }).addTo(map);
             } else {
                 circle.setLatLng(p); circle.setRadius(r);
             }
